@@ -1,0 +1,67 @@
+:root {
+  color-scheme: light;
+  background: #edf2f6;
+  color: #172b40;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  width: min(38rem, calc(100% - 2rem));
+  margin: clamp(2rem, 8vw, 5rem) auto;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 3rem);
+  letter-spacing: -0.04em;
+}
+
+h2 {
+  margin: 0 0 1rem;
+  font-size: 1.2rem;
+}
+
+section {
+  background: white;
+  border: 1px solid #d4dee7;
+  border-radius: 12px;
+  margin: 1rem 0;
+  padding: 1.25rem;
+}
+
+label, select {
+  display: block;
+}
+
+select, button {
+  font: inherit;
+  padding: 0.55rem 0.8rem;
+  border-radius: 6px;
+}
+
+select {
+  width: 100%;
+  border: 1px solid #7c8e9f;
+  margin: 0.4rem 0 1rem;
+}
+
+button {
+  border: 1px solid #173c63;
+  color: white;
+  background: #173c63;
+  cursor: pointer;
+}
+
+.secondary {
+  color: #173c63;
+  background: white;
+}
+
+footer {
+  color: #445c71;
+  font-size: 0.875rem;
+}

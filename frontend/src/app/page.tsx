@@ -1,15 +1,12 @@
 import { connection } from "next/server";
+import { backend } from "../server/backend";
+import { currentSession, type Identity } from "../server/session";
+import "./page.css";
 
 async function checkBackend(): Promise<boolean> {
-  const backendUrl = process.env.BACKEND_URL ?? "http://localhost:8000";
-
   try {
-    const response = await fetch(new URL("/health", backendUrl), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(4000),
-    });
+    const response = await backend("/health");
     if (!response.ok) return false;
-
     const health = await response.json();
     return health?.status === "ok" && health?.database === "ok";
   } catch {
@@ -17,18 +14,82 @@ async function checkBackend(): Promise<boolean> {
   }
 }
 
-export default async function Home() {
+async function listIdentities(): Promise<Identity[] | null> {
+  try {
+    const response = await backend("/auth/demo/users");
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ erro?: string }>;
+}) {
   await connection();
-  const backendHealthy = await checkBackend();
+  const [healthy, identities, session, { erro }] = await Promise.all([
+    checkBackend(), listIdentities(), currentSession(), searchParams,
+  ]);
+
+  const user = session.state === "active" ? session.user : null;
+  const notice = erro === "selecao"
+    ? "Selecione uma identidade disponível."
+    : erro === "indisponivel"
+      ? "Não foi possível iniciar a sessão. Tente novamente."
+      : null;
 
   return (
     <main>
-      <h1>Case Técnico Moura</h1>
-      <p>
-        {backendHealthy
-          ? "API conectada ao PostgreSQL."
-          : "Conexão com a API ou o PostgreSQL indisponível."}
-      </p>
+      <header>
+        <h1>Portal de documentos</h1>
+        <p>Ambiente de demonstração com identidades fictícias.</p>
+      </header>
+
+      <section aria-labelledby="session-title">
+        <h2 id="session-title">Sessão</h2>
+        {user && (
+          <>
+            <p><strong>{user.nome}</strong> · {user.role}</p>
+            {user.fornecedor && <p>{user.fornecedor}</p>}
+          </>
+        )}
+        {session.state === "anonymous" && <p>Nenhuma sessão ativa.</p>}
+        {session.state === "invalid" && <p>Sessão inválida ou expirada. Selecione uma identidade novamente.</p>}
+        {session.state === "unavailable" && <p>Não foi possível verificar a sessão agora.</p>}
+        {session.state !== "anonymous" && (
+          <form action="/session/logout" method="post">
+            <button className="secondary" type="submit">Sair</button>
+          </form>
+        )}
+      </section>
+
+      <section aria-labelledby="identity-title">
+        <h2 id="identity-title">{user ? "Trocar identidade" : "Selecionar identidade"}</h2>
+        {notice && <p role="alert">{notice}</p>}
+        {identities?.length ? (
+          <form action="/session/login" method="post">
+            <label htmlFor="identity">Identidade fictícia</label>
+            <select id="identity" name="identidade" defaultValue="" required>
+              <option value="" disabled>Escolha uma identidade</option>
+              {identities.map((identity) => {
+                const value = identity.categoria + ":" + identity.id;
+                return (
+                  <option key={value} value={value}>
+                    {identity.nome} · {identity.fornecedor ?? "Aprovador Moura"}
+                  </option>
+                );
+              })}
+            </select>
+            <button type="submit">{user ? "Trocar identidade" : "Iniciar sessão"}</button>
+          </form>
+        ) : <p>{identities ? "Nenhuma identidade disponível." : "Identidades indisponíveis no momento."}</p>}
+      </section>
+
+      <footer>
+        {healthy ? "API conectada ao PostgreSQL." : "Conexão com a API ou o PostgreSQL indisponível."}
+      </footer>
     </main>
   );
 }
