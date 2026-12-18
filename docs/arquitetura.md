@@ -8,8 +8,10 @@ O Docker Compose executa três serviços independentes na mesma rede.
 | `backend` | FastAPI com Uvicorn, Swagger e verificação SQL via SQLAlchemy e Psycopg 3 | http://localhost:8000/docs |
 | `db` | PostgreSQL, com criação inicial do banco e usuário de desenvolvimento | Via rede interna do Compose |
 
-A inicialização aguarda o PostgreSQL aceitar conexões TCP e depois aguarda
-a API responder com sucesso a uma consulta SQL. A página inicial consulta
+O Compose aguarda o healthcheck do PostgreSQL. No backend, `start.sh` executa
+`alembic upgrade head`, aplica o seed e inicia o Uvicorn. Qualquer falha na migration
+ou no seed encerra o backend antes de servir requisições. O Compose inicia o frontend
+quando `/health` confirma a conexão da API com o banco. A página inicial consulta
 a API a cada requisição no servidor Next.js. O navegador acessa apenas o
 Next.js para renderizar essa página.
 
@@ -35,7 +37,7 @@ O volume `postgres_data` mantém os dados em `/var/lib/postgresql/data`.
 O volume `documentos_data` é montado privadamente em `/app/uploads`, conforme
 o [ADR-003](decisoes/003-armazenamento-pdfs.md).
 
-## Estrutura da Fase 1
+## Estrutura da Fase 2
 
 ```text
 .
@@ -47,9 +49,17 @@ o [ADR-003](decisoes/003-armazenamento-pdfs.md).
 │   ├── .dockerignore
 │   ├── Dockerfile
 │   ├── requirements.txt
+│   ├── alembic.ini
+│   ├── migrations/
+│   ├── start.sh
 │   └── app/
 │       ├── database.py
-│       └── main.py
+│       ├── domain.py
+│       ├── main.py
+│       ├── models.py
+│       ├── seed.py
+│       ├── seed_metadata.py
+│       └── seed_pdf.py
 ├── frontend/
 │   ├── .dockerignore
 │   ├── Dockerfile

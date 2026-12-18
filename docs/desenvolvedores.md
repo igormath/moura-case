@@ -34,3 +34,36 @@ A documentação interativa fica em http://localhost:8000/docs.
 
 Use `docker compose restart` para reiniciar e `docker compose down` para
 encerrar. Ambos preservam os volumes nomeados.
+
+## Migrations e dados fictícios
+
+O backend aplica `alembic upgrade head` e roda `python -m app.seed` antes
+de iniciar a API. Para verificar a revisão, comparar os models com o banco e
+reexecutar o seed em uma instância em execução:
+
+```bash
+docker compose exec backend alembic current
+docker compose exec backend alembic check
+docker compose exec backend python -m app.seed
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+No `psql`, use `\dt` para listar as tabelas e `\d versoes_documento` para
+inspecionar constraints e índices. Para conferir os cenários e os caminhos:
+
+```sql
+SELECT n_pedido, modal, estado FROM pedidos_compra ORDER BY n_pedido;
+SELECT caminho_arquivo, tamanho_bytes FROM versoes_documento ORDER BY caminho_arquivo;
+```
+
+Os caminhos são relativos a `UPLOAD_DIR` no backend. Novas mudanças
+estruturais devem usar uma revisão Alembic versionada. Para gerar um
+rascunho no checkout, execute `alembic revision --autogenerate -m "descrição"`
+em `backend/`, com as dependências e as variáveis `POSTGRES_*` configuradas
+para um banco de desenvolvimento na revisão anterior. Revise o SQL antes de aplicar.
+
+Para validar do zero, use um nome de projeto exclusivo via
+`COMPOSE_PROJECT_NAME` e deixe livres as portas 3000 e 8000. O nome
+separa os volumes e a rede. Execute downgrades apenas em outro banco
+descartável, com a API fora do teste. A reversão remove tabelas e ENUMs
+e o volume de PDFs deve ser tratado separadamente.
