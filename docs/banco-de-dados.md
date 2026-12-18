@@ -82,6 +82,10 @@ erDiagram
 
 Todas as chaves primárias são obrigatórias. Os IDs numéricos são gerados pelo PostgreSQL (preferencialmente por colunas identity). PK = chave primária; FK = chave estrangeira; UK = restrição de unicidade.
 
+As seções 3.1 a 3.9 descrevem as nove tabelas de domínio do diagrama.
+O schema também contém duas tabelas técnicas. `cargas_iniciais` controla o
+seed e `alembic_version` registra a revisão de schema aplicada pelo Alembic.
+
 ### 3.1. fornecedores
 
 Representa a empresa fornecedora, independentemente de seus usuários.
@@ -222,6 +226,18 @@ CHECK (
 
 O backend deve também rejeitar justificativas contendo apenas caracteres de espaço em branco (por exemplo, após trim no código).
 
+### 3.10. cargas_iniciais
+
+Tabela técnica criada pela revisão `20261217_01`. Cada linha confirmada
+identifica uma carga inicial concluída.
+
+| Campo | Tipo | Restrições |
+| --- | --- | --- |
+| codigo | VARCHAR(50) | PK, NOT NULL |
+
+O código da carga de demonstração é `demonstracao-fase-2`. A tabela não tem
+chaves estrangeiras nem valor padrão. [ADR-005](decisoes/005-controle-carga-inicial.md)
+
 ## 4. Tipos enumerados
 
 Tipos nativos do PostgreSQL criados pela migration:
@@ -247,11 +263,21 @@ O estado de um documento não é uma coluna adicional: sem versão, PENDENTE; ú
 
 ## 6. Inicialização e evolução
 
-A revisão inicial cria as nove tabelas de domínio, os tipos e as restrições. Evoluções devem gerar novas migrations versionadas, não alterar migrations já aplicadas nem depender de create_all no startup.
+A revisão inicial cria as nove tabelas de domínio, os tipos e as restrições,
+além da tabela técnica `cargas_iniciais`. Evoluções devem gerar novas
+migrations versionadas, não alterar migrations já aplicadas nem depender de
+create_all no startup.
 
-A tabela técnica `cargas_iniciais` registra a conclusão do seed na mesma transação dos dados. A chave primária serializa tentativas concorrentes da mesma carga. Depois da confirmação, novas execuções preservam as alterações e exclusões de registros. O Alembic mantém sua revisão em `alembic_version`.
+A tabela `cargas_iniciais` registra a conclusão do seed na mesma transação dos
+dados. A chave primária serializa tentativas concorrentes da mesma carga.
+Depois da confirmação, novas execuções preservam alterações e exclusões.
+[ADR-005](decisoes/005-controle-carga-inicial.md)
 
-O seed grava PDFs no volume antes do commit. Uma falha antes do commit desfaz a carga e tenta remover apenas os PDFs criados na tentativa. Um commit de resultado incerto preserva os arquivos. Uma nova tentativa aceita apenas arquivos preexistentes com conteúdo idêntico.
+O seed grava PDFs no volume antes do commit. Uma exceção capturada antes da
+tentativa de commit aciona a limpeza dos PDFs criados na tentativa, enquanto
+uma interrupção abrupta pode deixar arquivos órfãos. Se o resultado do commit
+for incerto, os arquivos são preservados.
+[ADR-003](decisoes/003-armazenamento-pdfs.md#comportamento-do-seed)
 
 Os cenários de demonstração encontram-se em [Requisitos](requisitos.md).
 
@@ -261,3 +287,4 @@ Os cenários de demonstração encontram-se em [Requisitos](requisitos.md).
 - [ADR-001 — Separação dos usuários](decisoes/001-modelagem-bd.md)
 - [ADR-002 — Versionamento de documentos](decisoes/002-versionamento-documentos.md)
 - [ADR-003 — Armazenamento de PDFs](decisoes/003-armazenamento-pdfs.md)
+- [ADR-005 — Controle da carga inicial](decisoes/005-controle-carga-inicial.md)

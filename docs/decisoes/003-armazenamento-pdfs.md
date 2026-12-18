@@ -82,6 +82,23 @@ Uploads concorrentes devem ser serializados por pedido/documento, e a escrita de
 
 O volume preserva dados após a recriação do contêiner, desde que não seja removido. docker compose down -v elimina os volumes e seus dados. A estratégia de backup deve abranger tanto os metadados quanto os arquivos, com consistência entre ambos.
 
+### Comportamento do seed
+
+O seed grava os PDFs antes da tentativa de commit que confirma os metadados e
+o marcador da carga. A publicação de cada PDF usa um link para o arquivo
+temporário já gravado, em um caminho de destino exclusivo.
+
+| Situação | Comportamento implementado |
+| --- | --- |
+| Exceção capturada antes da tentativa de commit | O seed tenta remover apenas os PDFs criados pela própria tentativa, enquanto a sessão ainda está aberta. Registra eventuais falhas nessa limpeza e propaga a exceção. O fechamento da sessão reverte a transação pendente. |
+| Interrupção abrupta antes do commit | A limpeza pode não ser executada. O fechamento da conexão reverte a transação pendente, e PDFs já gravados podem permanecer órfãos. |
+| Falha no commit, inclusive com resultado incerto | O seed propaga o erro e preserva os PDFs. Na próxima execução, se o marcador estiver confirmado, o seed encerra. Se estiver ausente, o seed tenta a carga novamente. |
+| PDF existente com conteúdo idêntico | Durante uma tentativa de carga, o seed reaproveita o arquivo após comparar o conteúdo byte a byte. O arquivo existente fica fora da limpeza compensatória. |
+| PDF existente com conteúdo divergente | O seed interrompe a carga, preserva o arquivo divergente e aplica o tratamento de exceção anterior ao commit. |
+
+O controle transacional do marcador está descrito no
+[ADR-005](005-controle-carga-inicial.md).
+
 ## Consequências
 
 - Os PDFs permanecem fora do banco e sua localização pode mudar mediante configuração, sem alterar os caminhos relativos salvos.
