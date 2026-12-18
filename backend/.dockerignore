@@ -1,6 +1,10 @@
 **
 !Dockerfile
 !requirements.txt
+!alembic.ini
+!start.sh
+!migrations/
+!migrations/**
 !app/
 !app/**
 **/__pycache__/
