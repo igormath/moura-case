@@ -67,3 +67,49 @@ Para validar do zero, use um nome de projeto exclusivo via
 separa os volumes e a rede. Execute downgrades apenas em outro banco
 descartável, com a API fora do teste. A reversão remove tabelas e ENUMs
 e o volume de PDFs deve ser tratado separadamente.
+
+## Sessão de demonstração
+
+Abra http://localhost:3000, escolha uma identidade fictícia e inicie a sessão.
+A página permite recarregar, trocar a identidade ou sair. O Swagger em
+http://localhost:8000/docs permite consultar `GET /auth/demo/users`, executar
+`POST /auth/demo/login` com `{"categoria":"fornecedor","id":"<id decimal>"}` ou
+categoria `aprovador`, e usar **Authorize** para consultar `GET /auth/me`.
+Os IDs são strings decimais para preservar todos os valores BIGINT no
+navegador. O login direto no Swagger retorna o JWT. Na página, só o servidor
+Next.js recebe o corpo dessa resposta.
+
+| Variável | Serviço | Padrão e uso |
+| --- | --- | --- |
+| `JWT_SECRET_KEY` | backend | Ausente, gera chave aleatória por inicialização. Se definida, use uma chave forte gerada com CSPRNG, por exemplo com `openssl rand -hex 32`. |
+| `JWT_EXPIRATION_MINUTES` | backend | 60. Inteiro positivo em minutos. |
+| `SESSION_ORIGIN` | frontend | `http://localhost:3000`. Ajuste para a origem pública exata quando mudar host, porta ou esquema. |
+| `SESSION_COOKIE_SECURE` | frontend | Desligado para HTTP local. HTTPS sempre ativa `Secure`. Defina `true` para forçar o atributo. |
+| `BACKEND_URL` | frontend | `http://backend:8000` no Compose, `http://localhost:8000` em desenvolvimento local. |
+
+A inicialização padrão funciona sem `.env`. Mantenha a chave somente no
+backend. O POST de sessão exige a origem pública configurada e retorna 403
+para origens ausentes ou diferentes. `SameSite=Lax` complementa esse controle
+de navegador. Código executado na mesma origem pode fazer essas operações.
+
+## Testes da Fase 3
+
+Use um projeto Compose descartável com nome exclusivo e portas livres.
+O conjunto de backend utiliza os dados do seed da Fase 2. O teste de mudança
+de vínculo e exclusão executa em transação revertida e exige que o banco seja
+explicitamente identificado como isolado.
+
+```bash
+docker compose -p moura-fase3-teste up --build -d --wait
+docker compose -p moura-fase3-teste cp backend/tests backend:/tmp/fase3-tests
+docker compose -p moura-fase3-teste exec -T backend pip install --target /tmp/fase3-deps httpx==0.28.1
+docker compose -p moura-fase3-teste exec -T -e PYTHONPATH=/app:/tmp/fase3-deps \
+  -e MOURA_TEST_ISOLATED_DB=1 backend python -m unittest discover -s /tmp/fase3-tests -v
+node --test frontend/tests/session.test.mjs
+```
+
+A suíte Next.js faz requisições HTTP à aplicação completa, usa o formulário
+renderizado e verifica cookie, recarga, troca, logout, ausência de JWT nos
+corpos de resposta e rejeição de origem. Para exercitar a expiração real,
+recrie o backend do projeto isolado com `JWT_EXPIRATION_MINUTES=1` e execute
+`TEST_EXPIRATION=1 node --test frontend/tests/session.test.mjs`.

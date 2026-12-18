@@ -25,7 +25,7 @@ flowchart LR
         db[db]
         docs[(documentos_data)]
         data[(postgres_data)]
-        front -->|HTTP backend:8000/health| api
+        front -->|Saúde, seleção e Bearer| api
         api -->|PostgreSQL db:5432| db
         api --- docs
         db --- data
@@ -38,40 +38,21 @@ O volume `postgres_data` mantém os dados em `/var/lib/postgresql/data`.
 O volume `documentos_data` é montado privadamente em `/app/uploads`, conforme
 o [ADR-003](decisoes/003-armazenamento-pdfs.md).
 
-## Estrutura da Fase 2
+## Identificação e autorização
 
-```text
-.
-├── .env.example
-├── .gitignore
-├── README.md
-├── docker-compose.yml
-├── backend/
-│   ├── .dockerignore
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   ├── alembic.ini
-│   ├── migrations/
-│   ├── start.sh
-│   └── app/
-│       ├── database.py
-│       ├── domain.py
-│       ├── main.py
-│       ├── models.py
-│       ├── seed.py
-│       ├── seed_metadata.py
-│       └── seed_pdf.py
-├── frontend/
-│   ├── .dockerignore
-│   ├── Dockerfile
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── tsconfig.json
-│   └── src/app/
-│       ├── layout.tsx
-│       └── page.tsx
-└── docs/
-    ├── arquitetura.md
-    ├── desenvolvedores.md
-    └── decisoes/
-```
+A página inicial é renderizada por requisição, conforme o ADR-004. O Next.js
+carrega a seleção e a identidade atual no servidor. Os formulários enviam
+`POST /session/login` e `POST /session/logout` ao Next.js. A comunicação do
+BFF com a API usa o endereço interno e o Bearer recuperado do cookie.
+
+| Módulo | Responsabilidade |
+| --- | --- |
+| `backend/app/security.py` | Configuração, emissão e validação de JWT |
+| `backend/app/auth.py` | Seleção, identidade atual e dependência HTTPBearer |
+| `backend/app/authorization.py` | Roles e consultas SQL com escopo de acesso |
+| `frontend/src/server/` | Cliente interno da API, cookie e validação de origem |
+| `frontend/src/app/session/` | Início e encerramento de sessão |
+| `backend/app/models.py`, `migrations/` e `seed.py` | Modelagem e carga de demonstração existentes |
+
+Veja o [ADR-006](decisoes/006-identificacao-e-gerenciamento-de-sessao.md) e o
+[ADR-007](decisoes/007-autorizacao-e-isolamento-fornecedores.md).

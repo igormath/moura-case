@@ -110,7 +110,7 @@ Exemplo: pedido marítimo da Argentina com Invoice, Packing List, BL e CO aprova
 
 A identidade e o vínculo com o fornecedor devem ser verificados no backend. Isto se aplica inclusive a acessos diretos a identificadores de pedidos, documentos, versões, arquivos e histórico. Ocultar ações no frontend, por si só, não concede nem restringe permissões.
 
-A especificação permite seleção de perfil/identidade de demonstração sem login real. Essa seleção simula a identificação para fins do protótipo; não constitui autenticação de produção. O mecanismo específico de seleção e sessão ainda será definido. A empresa associada à identidade deve ser consultada no backend, sem confiar em um fornecedor_id arbitrariamente enviado pelo cliente.
+A especificação permite seleção de perfil/identidade de demonstração sem login real. Essa seleção simula a identificação para fins do protótipo; não constitui autenticação de produção. A Fase 3 implementa a seleção de identidades existentes, o JWT de demonstração e o cookie de sessão no Next.js. A política reutilizável de isolamento é aplicada nas consultas internas e cobre o pedido e seu histórico. Veja os [ADRs de sessão](decisoes/006-identificacao-e-gerenciamento-de-sessao.md) e de [autorização](decisoes/007-autorizacao-e-isolamento-fornecedores.md). A empresa associada à identidade deve ser consultada no backend, sem confiar em um fornecedor_id arbitrariamente enviado pelo cliente.
 
 ## 3. Requisitos funcionais (seção 5)
 
