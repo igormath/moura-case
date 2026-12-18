@@ -8,8 +8,9 @@ O Docker Compose executa três serviços independentes na mesma rede.
 | `backend` | FastAPI com Uvicorn, Swagger e verificação SQL via SQLAlchemy e Psycopg 3 | http://localhost:8000/docs |
 | `db` | PostgreSQL, com criação inicial do banco e usuário de desenvolvimento | Via rede interna do Compose |
 
-O Compose aguarda o healthcheck do PostgreSQL. No backend, `start.sh` executa
-`alembic upgrade head`, aplica o seed e inicia o Uvicorn. Qualquer falha na migration
+O Compose aguarda o healthcheck do PostgreSQL. No backend, `start.sh` espera
+uma conexão SQL por até cerca de 60 segundos, inclusive em reinicializações.
+Em seguida, executa `alembic upgrade head`, aplica o seed e inicia o Uvicorn. Qualquer falha na migration
 ou no seed encerra o backend antes de servir requisições. O Compose inicia o frontend
 quando `/health` confirma a conexão da API com o banco. A página inicial consulta
 a API a cada requisição no servidor Next.js. O navegador acessa apenas o
