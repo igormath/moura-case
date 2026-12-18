@@ -1,13 +1,37 @@
 import logging
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError, TimeoutError
 
+from app.auth import router
 from app.database import engine
+from app.security import Tokens
 
-app = FastAPI(title="Case Técnico Moura")
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.tokens = Tokens()
+    yield
+
+
+app = FastAPI(title="Case Técnico Moura", lifespan=lifespan)
+app.include_router(router)
+
+
+@app.exception_handler(SQLAlchemyError)
+async def erro_banco(_request: Request, erro: SQLAlchemyError) -> JSONResponse:
+    logger.error("Falha de banco ao atender requisição (%s).", type(erro).__name__)
+    indisponivel = isinstance(erro, (OperationalError, InterfaceError, TimeoutError))
+    return JSONResponse(
+        {"detail": "PostgreSQL indisponível" if indisponivel else "Falha interna"},
+        status_code=503 if indisponivel else 500,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/health", responses={503: {"description": "PostgreSQL indisponível"}})

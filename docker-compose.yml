@@ -22,6 +22,8 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       UPLOAD_DIR: /app/uploads
+      JWT_SECRET_KEY:
+      JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES-60}
     volumes:
       - documentos_data:/app/uploads
     ports:
@@ -39,6 +41,8 @@ services:
     build: ./frontend
     environment:
       BACKEND_URL: http://backend:8000
+      SESSION_ORIGIN: ${SESSION_ORIGIN:-http://localhost:3000}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE-}
     ports:
       - "3000:3000"
     depends_on:

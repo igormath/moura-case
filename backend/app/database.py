@@ -1,9 +1,11 @@
 import logging
 import os
+from collections.abc import Iterator
 from time import monotonic, sleep
 
 from sqlalchemy import URL, create_engine, text
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 
 engine = create_engine(
     URL.create(
@@ -17,6 +19,11 @@ engine = create_engine(
     pool_pre_ping=True,
     connect_args={"connect_timeout": 3},
 )
+
+
+def get_session() -> Iterator[Session]:
+    with Session(engine) as session:
+        yield session
 
 
 def aguardar_banco() -> None:
