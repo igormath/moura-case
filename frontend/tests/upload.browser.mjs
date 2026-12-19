@@ -269,6 +269,16 @@ try {
   await page.getByText("2 de 2", { exact: true }).waitFor();
   assert.equal(await situacao(page).textContent(), "Aprovado");
   assert.equal(await invoice.getByRole("button", { name: "Reenviar PDF" }).count(), 0);
+
+  const opcional = secao(page, /Air Waybill/);
+  await opcional.getByText(/Opcional · Pendente/).waitFor();
+  const campoOpcional = opcional.getByLabel("Selecionar PDF de Air Waybill", { exact: true });
+  assert.equal(await campoOpcional.evaluate(campo => campo.required), true);
+  await selecionarPdf(opcional, "awb.pdf", pdf);
+  await enviar(opcional, "Enviar PDF", 201);
+  await opcional.getByText(/Opcional · Em análise/).waitFor();
+  assert.equal(await situacao(page).textContent(), "Aprovado");
+
   await invoice.getByRole("link", { name: "Ver histórico" }).click();
   await antiga.getByText(resultadoInvoice).waitFor();
   await secao(page, "Aprovação · Versão 2").getByText("Aprovado", { exact: true }).waitFor();
