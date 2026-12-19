@@ -2,6 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { cache } from "react";
 import { backend, type ResourcePath } from "./backend";
 
 const cookieName = "moura_session";
@@ -68,7 +69,7 @@ export async function sessionResource(path: ResourcePath, options?: RequestInit)
   return backend(path, { ...options, headers });
 }
 
-export async function currentSession(): Promise<CurrentSession> {
+export const currentSession = cache(async (): Promise<CurrentSession> => {
   const token = await sessionToken();
   if (!token) return { state: "anonymous" };
   try {
@@ -81,4 +82,4 @@ export async function currentSession(): Promise<CurrentSession> {
     return { state: "unavailable" };
   }
   return { state: "unavailable" };
-}
+});

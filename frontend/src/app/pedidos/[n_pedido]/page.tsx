@@ -1,11 +1,16 @@
 import { detalharPedido } from "../../../server/consultas";
+import { currentSession } from "../../../server/session";
+import { limiteUpload } from "../../../server/uploads";
 import { AbrirPdf, Data, DadosDecisao, DadosVersao, ErroConsulta, modais, Situacao } from "../apresentacao";
+import { EnvioPdf } from "./envio-pdf";
 
 export default async function DetalhePage({ params }: { params: Promise<{ n_pedido: string }> }) {
   const { n_pedido } = await params;
-  const pedido = await detalharPedido(n_pedido);
+  const [pedido, sessao] = await Promise.all([detalharPedido(n_pedido), currentSession()]);
   if (!pedido) return <ErroConsulta />;
 
+  const fornecedor = sessao.state === "active" && sessao.user.role === "FORNECEDOR";
+  const limite = fornecedor ? limiteUpload() : 0;
   const progresso = pedido.progresso_obrigatorio;
   return (
     <>
@@ -36,6 +41,7 @@ export default async function DetalhePage({ params }: { params: Promise<{ n_pedi
                 <a href={`/pedidos/${encodeURIComponent(n_pedido)}/documentos/${doc.id}`}>Ver histórico</a>
                 {doc.versao_atual && <AbrirPdf versao={doc.versao_atual} />}
               </nav>
+              {fornecedor && <EnvioPdf id={doc.id} nome={doc.nome} estado={doc.estado} limite={limite} />}
             </section>
           </li>
         ))}

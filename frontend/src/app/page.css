@@ -182,3 +182,23 @@ tbody tr:last-child > * {
   color: #8b232d;
   background: #fbe4e7;
 }
+
+.envio-pdf {
+  display: grid;
+  justify-items: start;
+  gap: 0.4rem;
+  margin-top: 1rem;
+}
+
+.envio-pdf input {
+  max-width: 100%;
+}
+
+.envio-pdf p {
+  margin: 0;
+}
+
+.envio-pdf button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
