@@ -11,10 +11,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.auth import consultar_usuario
-from app.authorization import (
-    decisao_acessivel, documento_acessivel, pedido_acessivel, pedidos_visiveis,
-    require_aprovador, require_fornecedor, versao_acessivel,
-)
+from app.authorization import require_aprovador, require_fornecedor
 from app.database import engine, get_session
 from app.main import app
 from app.models import Aprovador, UsuarioFornecedor
@@ -149,50 +146,51 @@ class AuthTest(unittest.TestCase):
             finally:
                 transaction.rollback()
 
-    def test_isolamento_por_colecao_id_e_historico(self):
+    def test_roles_na_autorizacao(self):
         with Session(engine) as db:
-            usuarios = [
-                consultar_usuario(db, Categoria.FORNECEDOR, int(i["id"]))
-                for i in self.fornecedores[:2]
-            ]
+            fornecedor = consultar_usuario(db, Categoria.FORNECEDOR, int(self.fornecedores[0]["id"]))
             aprovador = consultar_usuario(db, Categoria.APROVADOR, int(self.aprovador["id"]))
+            self.assertIs(require_fornecedor(fornecedor), fornecedor)
             self.assertIs(require_aprovador(aprovador), aprovador)
-            with self.assertRaises(HTTPException) as erro:
-                require_fornecedor(aprovador)
-            self.assertEqual(erro.exception.status_code, 403)
-
-            todos = list(db.scalars(pedidos_visiveis(aprovador)))
-            self.assertEqual({u.fornecedor_id for u in usuarios}, {p.fornecedor_id for p in todos})
-            for usuario in usuarios:
-                self.assertIs(require_fornecedor(usuario), usuario)
+            for exigir, usuario in ((require_fornecedor, aprovador), (require_aprovador, fornecedor)):
                 with self.assertRaises(HTTPException) as erro:
-                    require_aprovador(usuario)
+                    exigir(usuario)
                 self.assertEqual(erro.exception.status_code, 403)
 
-                visiveis = list(db.scalars(pedidos_visiveis(usuario)))
-                self.assertTrue(visiveis)
-                self.assertEqual(set(visiveis), {p for p in todos if p.fornecedor_id == usuario.fornecedor_id})
-                for pedido in todos:
-                    acessos = [(pedido_acessivel, pedido.n_pedido)]
-                    for documento in pedido.documentos:
-                        acessos.append((documento_acessivel, documento.id))
-                        for versao in documento.versoes:
-                            acessos.append((versao_acessivel, versao.id))
-                            if versao.decisao:
-                                acessos.append((decisao_acessivel, versao.decisao.id))
-                    for acessar, id in acessos:
-                        self.assertIsNotNone(acessar(db, aprovador, id))
-                        if pedido.fornecedor_id == usuario.fornecedor_id:
-                            self.assertIsNotNone(acessar(db, usuario, id))
-                        else:
-                            with self.assertRaises(HTTPException) as erro:
-                                acessar(db, usuario, id)
-                            self.assertEqual(erro.exception.status_code, 404)
+    def test_isolamento_por_colecao_id_e_historico(self):
+        def headers(identidade):
+            return {"Authorization": "Bearer " + self.login(identidade)}
 
-            for acessar, id in (
-                (pedido_acessivel, "inexistente"), (documento_acessivel, -1),
-                (versao_acessivel, -1), (decisao_acessivel, -1),
-            ):
-                with self.assertRaises(HTTPException) as erro:
-                    acessar(db, aprovador, id)
-                self.assertEqual(erro.exception.status_code, 404)
+        aprovador = headers(self.aprovador)
+        todos = self.client.get("/pedidos", headers=aprovador)
+        self.assertEqual(todos.status_code, 200)
+        pedidos = todos.json()
+        for identidade in self.fornecedores:
+            fornecedor = headers(identidade)
+            visiveis = self.client.get("/pedidos", headers=fornecedor)
+            self.assertEqual(visiveis.status_code, 200)
+            self.assertTrue(visiveis.json())
+            self.assertEqual(visiveis.json(), [
+                p for p in pedidos if p["fornecedor"] == identidade["fornecedor"]
+            ])
+
+            for pedido in pedidos:
+                def verificar_acesso(rota):
+                    autorizado = self.client.get(rota, headers=aprovador)
+                    self.assertEqual(autorizado.status_code, 200)
+                    resposta = self.client.get(rota, headers=fornecedor)
+                    if pedido["fornecedor"] == identidade["fornecedor"]:
+                        self.assertEqual(resposta.status_code, 200)
+                        self.assertEqual(resposta.content, autorizado.content)
+                    else:
+                        self.assertEqual(resposta.status_code, 404)
+                    return autorizado
+
+                detalhe = verificar_acesso(f"/pedidos/{pedido['n_pedido']}").json()
+                for documento in detalhe["documentos"]:
+                    historico = verificar_acesso(f"/documentos/{documento['id']}/versoes").json()
+                    for versao in historico:
+                        verificar_acesso(f"/documentos/versoes/{versao['id']}/pdf")
+
+        for rota in ("/pedidos/inexistente", "/documentos/-1/versoes", "/documentos/versoes/-1/pdf"):
+            self.assertEqual(self.client.get(rota, headers=aprovador).status_code, 404)

@@ -2,7 +2,7 @@ from fastapi import HTTPException
 from sqlalchemy import Select, false, select
 
 from app.auth import Atual, Banco, UsuarioAtual
-from app.models import Decisao, Documento, PedidoCompra, VersaoDocumento
+from app.models import Documento, PedidoCompra, VersaoDocumento
 from app.security import Role, id_valido
 
 
@@ -48,10 +48,6 @@ def recurso_visivel[T](db: Banco, consulta: Select[tuple[T]]) -> T:
     return recurso
 
 
-def pedido_acessivel(db: Banco, usuario: Atual, n_pedido: str) -> PedidoCompra:
-    return recurso_visivel(db, pedidos_visiveis(usuario).where(PedidoCompra.n_pedido == n_pedido))
-
-
 def documento_acessivel(db: Banco, usuario: Atual, documento_id: int) -> Documento:
     return recurso_visivel(db, select(Documento).where(
         Documento.id == documento_id, Documento.n_pedido.in_(numeros_visiveis(usuario)),
@@ -61,10 +57,4 @@ def documento_acessivel(db: Banco, usuario: Atual, documento_id: int) -> Documen
 def versao_acessivel(db: Banco, usuario: Atual, versao_id: int) -> VersaoDocumento:
     return recurso_visivel(db, select(VersaoDocumento).join(VersaoDocumento.documento).where(
         VersaoDocumento.id == versao_id, Documento.n_pedido.in_(numeros_visiveis(usuario)),
-    ))
-
-
-def decisao_acessivel(db: Banco, usuario: Atual, decisao_id: int) -> Decisao:
-    return recurso_visivel(db, select(Decisao).join(Decisao.versao).join(VersaoDocumento.documento).where(
-        Decisao.id == decisao_id, Documento.n_pedido.in_(numeros_visiveis(usuario)),
     ))
