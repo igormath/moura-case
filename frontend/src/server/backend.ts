@@ -4,7 +4,8 @@ export type ResourcePath =
   | "/pedidos"
   | `/pedidos/${string}`
   | `/documentos/${string}/versoes`
-  | `/documentos/versoes/${string}/pdf`;
+  | `/documentos/versoes/${string}/pdf`
+  | `/documentos/versoes/${string}/decisao`;
 
 type BackendPath = ResourcePath | "/health" | "/auth/demo/users" | "/auth/demo/login" | "/auth/me";
 

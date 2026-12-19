@@ -2,6 +2,7 @@ import { detalharPedido } from "../../../server/consultas";
 import { currentSession } from "../../../server/session";
 import { limiteUpload } from "../../../server/uploads";
 import { AbrirPdf, Data, DadosDecisao, DadosVersao, ErroConsulta, modais, Situacao } from "../apresentacao";
+import { RegistrarDecisao } from "./registrar-decisao";
 import { EnvioPdf } from "./envio-pdf";
 
 export default async function DetalhePage({ params }: { params: Promise<{ n_pedido: string }> }) {
@@ -10,6 +11,7 @@ export default async function DetalhePage({ params }: { params: Promise<{ n_pedi
   if (!pedido) return <ErroConsulta />;
 
   const fornecedor = sessao.state === "active" && sessao.user.role === "FORNECEDOR";
+  const aprovador = sessao.state === "active" && sessao.user.role === "APROVADOR";
   const limite = fornecedor ? limiteUpload() : 0;
   const progresso = pedido.progresso_obrigatorio;
   return (
@@ -41,6 +43,10 @@ export default async function DetalhePage({ params }: { params: Promise<{ n_pedi
                 <a href={`/pedidos/${encodeURIComponent(n_pedido)}/documentos/${doc.id}`}>Ver histórico</a>
                 {doc.versao_atual && <AbrirPdf versao={doc.versao_atual} />}
               </nav>
+              {aprovador && doc.versao_atual && (
+                <RegistrarDecisao id={doc.versao_atual.id}
+                  numero={doc.versao_atual.numero_versao} disponivel={doc.estado === "EM_ANALISE"} />
+              )}
               {fornecedor && <EnvioPdf id={doc.id} nome={doc.nome} estado={doc.estado} limite={limite} />}
             </section>
           </li>

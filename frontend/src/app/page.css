@@ -37,13 +37,13 @@ label, select {
   display: block;
 }
 
-select, button {
+select, button, textarea {
   font: inherit;
   padding: 0.55rem 0.8rem;
   border-radius: 6px;
 }
 
-select {
+select, textarea {
   width: 100%;
   border: 1px solid #7c8e9f;
   margin: 0.4rem 0 1rem;
@@ -71,7 +71,7 @@ a {
   text-underline-offset: 0.15em;
 }
 
-a:focus-visible, button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+a:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid #174d7a;
   outline-offset: 3px;
 }
@@ -183,7 +183,7 @@ tbody tr:last-child > * {
   background: #fbe4e7;
 }
 
-.envio-pdf {
+.envio-pdf, .registro-decisao {
   display: grid;
   justify-items: start;
   gap: 0.4rem;
@@ -198,7 +198,11 @@ tbody tr:last-child > * {
   margin: 0;
 }
 
-.envio-pdf button:disabled {
+.envio-pdf button:disabled, .registro-decisao button:disabled {
   opacity: 0.65;
   cursor: wait;
+}
+
+.registro-decisao textarea {
+  width: min(100%, 32rem);
 }

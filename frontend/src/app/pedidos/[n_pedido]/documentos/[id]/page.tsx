@@ -1,10 +1,13 @@
 import { notFound } from "next/navigation";
 import { detalharPedido, listarVersoes } from "../../../../../server/consultas";
+import { currentSession } from "../../../../../server/session";
+import { RegistrarDecisao } from "../../registrar-decisao";
 import { AbrirPdf, DadosDecisao, DadosVersao, ErroConsulta, Situacao } from "../../../apresentacao";
 
 export default async function HistoricoPage({ params }: { params: Promise<{ n_pedido: string; id: string }> }) {
   const { n_pedido, id } = await params;
-  const pedido = await detalharPedido(n_pedido);
+  const [pedido, sessao] = await Promise.all([detalharPedido(n_pedido), currentSession()]);
+  const aprovador = sessao.state === "active" && sessao.user.role === "APROVADOR";
   if (!pedido) return <ErroConsulta />;
   const documento = pedido.documentos.find((doc) => doc.id === id);
   if (!documento) notFound();
@@ -26,6 +29,10 @@ export default async function HistoricoPage({ params }: { params: Promise<{ n_pe
               <DadosVersao versao={versao} />
               {versao.decisao && <DadosDecisao decisao={versao.decisao} />}
               <AbrirPdf versao={versao} />
+              {aprovador && (
+                <RegistrarDecisao id={versao.id} numero={versao.numero_versao}
+                  disponivel={versao.atual && versao.estado === "EM_ANALISE"} />
+              )}
             </section>
           </li>
         ))}
