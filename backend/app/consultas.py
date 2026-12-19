@@ -87,6 +87,7 @@ def detalhe_pedido(db: Banco, pedido: PedidoCompra, usuario: Atual) -> PedidoDet
         .options(*DADOS_VERSAO)
         .where(Documento.n_pedido == pedido.n_pedido, Documento.n_pedido.in_(numeros_visiveis(usuario)))
         .order_by(TipoDocumento.codigo)
+        .execution_options(populate_existing=True)
     )
     documentos = []
     for documento, tipo, versao in db.execute(consulta):

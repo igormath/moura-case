@@ -9,6 +9,7 @@ from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError, Ti
 from app.auth import router as auth_router
 from app.consultas import router as consultas_router
 from app.database import engine
+from app.decisoes import router as decisoes_router
 from app.pdfs import router as pdfs_router
 from app.security import Tokens
 from app.uploads import router as uploads_router
@@ -27,6 +28,7 @@ app.include_router(auth_router)
 app.include_router(consultas_router)
 app.include_router(pdfs_router)
 app.include_router(uploads_router)
+app.include_router(decisoes_router)
 
 
 @app.exception_handler(SQLAlchemyError)

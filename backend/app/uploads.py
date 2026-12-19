@@ -7,20 +7,19 @@ from typing import Annotated, BinaryIO
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
 from app.auth import Banco, UsuarioAtual, consultar_usuario, credencial_invalida
 from app.authorization import (
-    documento_acessivel, id_recurso, pedidos_visiveis, recurso_nao_encontrado,
-    recurso_visivel, require_fornecedor,
+    documento_acessivel, id_recurso, recurso_nao_encontrado, require_fornecedor,
 )
 from app.consulta_schemas import EnvioCriado
 from app.consultas import ERROS_LEITURA, RECURSO_NAO_ENCONTRADO, detalhe_pedido, sem_cache
-from app.domain import Estado, estado_pedido
-from app.models import Documento, PedidoCompra, VersaoDocumento
+from app.domain import Estado
+from app.escritas import atualizar_estado_pedido, bloquear_pedido
+from app.models import VersaoDocumento
 from app.upload_pdf import limite_upload, receber_formulario, validar_pdf
 
 logger = logging.getLogger(__name__)
@@ -61,12 +60,7 @@ def criar_versao(
     gravado = None
     try:
         # A consulta inicial terminou antes do recebimento. Esta transação começa pela trava.
-        pedido = recurso_visivel(db, pedidos_visiveis(usuario).where(
-            PedidoCompra.n_pedido == n_pedido,
-            select(Documento.id).where(
-                Documento.id == documento_id, Documento.n_pedido == PedidoCompra.n_pedido,
-            ).exists(),
-        ).with_for_update(of=PedidoCompra).execution_options(populate_existing=True))
+        pedido = bloquear_pedido(db, usuario, n_pedido, documento_id)
 
         usuario = consultar_usuario(db, usuario.categoria, usuario.id)
         if usuario is None:
@@ -92,10 +86,7 @@ def criar_versao(
         db.flush()
         atualizado = detalhe_pedido(db, pedido, usuario)
         enviado = next(doc for doc in atualizado.documentos if doc.id == str(documento_id))
-        pedido.estado = estado_pedido(
-            pedido.modal, pedido.pais_origem.america_do_sul,
-            {doc.codigo: doc.estado for doc in atualizado.documentos},
-        )
+        atualizar_estado_pedido(pedido, atualizado)
         resposta = EnvioCriado(
             versao=enviado.versao_atual, estado_documento=enviado.estado, estado_pedido=pedido.estado,
         )
