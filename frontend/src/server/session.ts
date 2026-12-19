@@ -2,7 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { backend } from "./backend";
+import { backend, type ResourcePath } from "./backend";
 
 const cookieName = "moura_session";
 const noStore = { "Cache-Control": "private, no-store" };
@@ -56,8 +56,20 @@ export function setSession(response: NextResponse, token: string, expiresAt: num
   });
 }
 
+async function sessionToken() {
+  return (await cookies()).get(cookieName)?.value;
+}
+
+export async function sessionResource(path: ResourcePath, options?: RequestInit) {
+  const token = await sessionToken();
+  if (!token) return null;
+  const headers = new Headers(options?.headers);
+  headers.set("Authorization", "Bearer " + token);
+  return backend(path, { ...options, headers });
+}
+
 export async function currentSession(): Promise<CurrentSession> {
-  const token = (await cookies()).get(cookieName)?.value;
+  const token = await sessionToken();
   if (!token) return { state: "anonymous" };
   try {
     const response = await backend("/auth/me", {

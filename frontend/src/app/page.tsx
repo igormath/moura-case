@@ -1,7 +1,6 @@
 import { connection } from "next/server";
 import { backend } from "../server/backend";
 import { currentSession, type Identity } from "../server/session";
-import "./page.css";
 
 async function checkBackend(): Promise<boolean> {
   try {
@@ -26,10 +25,10 @@ async function listIdentities(): Promise<Identity[] | null> {
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ erro?: string }>;
+  searchParams: Promise<{ erro?: string; sessao?: string }>;
 }) {
   await connection();
-  const [healthy, identities, session, { erro }] = await Promise.all([
+  const [healthy, identities, session, { erro, sessao }] = await Promise.all([
     checkBackend(), listIdentities(), currentSession(), searchParams,
   ]);
 
@@ -53,10 +52,11 @@ export default async function Home({
           <>
             <p><strong>{user.nome}</strong> · {user.role}</p>
             {user.fornecedor && <p>{user.fornecedor}</p>}
+            <p><a href="/pedidos">Consultar pedidos</a></p>
           </>
         )}
         {session.state === "anonymous" && <p>Nenhuma sessão ativa.</p>}
-        {session.state === "invalid" && <p>Sessão inválida ou expirada. Selecione uma identidade novamente.</p>}
+        {(session.state === "invalid" || (session.state === "anonymous" && sessao === "expirada")) && <p>Sessão inválida ou expirada. Selecione uma identidade novamente.</p>}
         {session.state === "unavailable" && <p>Não foi possível verificar a sessão agora.</p>}
         {session.state !== "anonymous" && (
           <form action="/session/logout" method="post">
