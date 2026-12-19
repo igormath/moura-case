@@ -110,7 +110,7 @@ Exemplo: pedido marítimo da Argentina com Invoice, Packing List, BL e CO aprova
 
 A identidade e o vínculo com o fornecedor devem ser verificados no backend. Isto se aplica inclusive a acessos diretos a identificadores de pedidos, documentos, versões, arquivos e histórico. Ocultar ações no frontend, por si só, não concede nem restringe permissões.
 
-A especificação permite seleção de perfil/identidade de demonstração sem login real. Essa seleção simula a identificação para fins do protótipo; não constitui autenticação de produção. A Fase 3 implementa a seleção de identidades existentes, o JWT de demonstração e o cookie de sessão no Next.js. A política reutilizável de isolamento é aplicada nas consultas internas e cobre o pedido e seu histórico. Veja os [ADRs de sessão](decisoes/006-identificacao-e-gerenciamento-de-sessao.md) e de [autorização](decisoes/007-autorizacao-e-isolamento-fornecedores.md). A empresa associada à identidade deve ser consultada no backend, sem confiar em um fornecedor_id arbitrariamente enviado pelo cliente.
+A especificação permite seleção de perfil/identidade de demonstração sem login real. Essa seleção simula a identificação para fins do protótipo; não constitui autenticação de produção. A Fase 3 implementa a seleção de identidades existentes, o JWT de demonstração e o cookie de sessão no Next.js. A Fase 4 aplica essa política aos endpoints de pedidos, histórico e PDFs, incluindo versões anteriores. Veja os [ADRs de sessão](decisoes/006-identificacao-e-gerenciamento-de-sessao.md) e de [autorização](decisoes/007-autorizacao-e-isolamento-fornecedores.md). A empresa associada à identidade deve ser consultada no backend, sem confiar em um fornecedor_id arbitrariamente enviado pelo cliente.
 
 ## 3. Requisitos funcionais (seção 5)
 
@@ -122,6 +122,13 @@ A especificação permite seleção de perfil/identidade de demonstração sem l
 | RF-04 | Analisar documento | Aprovador visualiza PDF e aprova ou rejeita a versão em análise; rejeição exige motivo |
 | RF-05 | Reenviar | Usuário fornecedor vê motivo de rejeição, envia novo PDF e cria versão seguinte em análise |
 | RF-06 | Consultar histórico | Exibir ao menos a versão anterior de cada documento e a respectiva decisão; preservar arquivos e decisões anteriores |
+
+A Fase 4 implementa RF-01, a parte de consulta de RF-02 e RF-06. Ambos
+os perfis podem abrir a versão autorizada no visualizador de PDF. A consulta
+mostra os cinco tipos do pedido, a situação persistida e o progresso
+calculado com os obrigatórios aprovados. O histórico inclui todas as
+versões e as respectivas decisões. RF-03, as operações de decisão de RF-04
+e o reenvio de RF-05 ficam para a fase de escrita.
 
 ## 4. Requisitos técnicos (seções 3 e 6)
 

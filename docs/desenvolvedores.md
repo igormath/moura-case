@@ -92,24 +92,44 @@ backend. O POST de sessão exige a origem pública configurada e retorna 403
 para origens ausentes ou diferentes. `SameSite=Lax` complementa esse controle
 de navegador. Código executado na mesma origem pode fazer essas operações.
 
-## Testes da Fase 3
+## Testes de sessão e consultas
 
 Use um projeto Compose descartável com nome exclusivo e portas livres.
-O conjunto de backend utiliza os dados do seed da Fase 2. O teste de mudança
-de vínculo e exclusão executa em transação revertida e exige que o banco seja
-explicitamente identificado como isolado.
+O backend usa os dados do seed da Fase 2. Os testes que criam identidades
+temporárias ou mudam o vínculo executam em transações revertidas e exigem
+um banco identificado como isolado. Os casos de caminho inválido e arquivo
+ausente usam um diretório temporário e alterações locais à sessão SQL.
 
 ```bash
-docker compose -p moura-fase3-teste up --build -d --wait
-docker compose -p moura-fase3-teste cp backend/tests backend:/tmp/fase3-tests
-docker compose -p moura-fase3-teste exec -T backend pip install --target /tmp/fase3-deps httpx==0.28.1
-docker compose -p moura-fase3-teste exec -T -e PYTHONPATH=/app:/tmp/fase3-deps \
-  -e MOURA_TEST_ISOLATED_DB=1 backend python -m unittest discover -s /tmp/fase3-tests -v
-node --test frontend/tests/session.test.mjs
+docker compose -p moura-fase4-teste up --build -d --wait
+docker compose -p moura-fase4-teste cp backend/tests backend:/tmp/fase4-tests
+docker compose -p moura-fase4-teste exec -T backend pip install --target /tmp/fase4-deps httpx==0.28.1
+docker compose -p moura-fase4-teste exec -T -e PYTHONPATH=/app:/tmp/fase4-deps \
+  -e MOURA_TEST_ISOLATED_DB=1 backend python -m unittest discover -s /tmp/fase4-tests -v
+node --test frontend/tests/*.test.mjs
 ```
 
-A suíte Next.js faz requisições HTTP à aplicação completa, usa o formulário
-renderizado e verifica cookie, recarga, troca, logout, ausência de JWT nos
-corpos de resposta e rejeição de origem. Para exercitar a expiração real,
-recrie o backend do projeto isolado com `JWT_EXPIRATION_MINUTES=1` e execute
-`TEST_EXPIRATION=1 node --test frontend/tests/session.test.mjs`.
+A suíte Next.js faz requisições HTTP à aplicação completa e verifica
+sessão, troca de identidade, isolamento nas páginas e PDFs, versões
+históricas, intervalos de bytes e cabeçalhos de cache. Para exercitar a
+expiração real, inicie o backend do projeto isolado com validade de um
+minuto e execute o teste de sessão:
+
+```bash
+JWT_EXPIRATION_MINUTES=1 docker compose -p moura-fase4-teste up -d --wait backend
+TEST_EXPIRATION=1 node --test frontend/tests/session.test.mjs
+```
+
+Para validar manualmente no navegador, alterne entre os dois fornecedores
+e um aprovador. No pedido `4500012589`, confira os quatro obrigatórios
+aprovados e a rejeição do AWB opcional. Abra o histórico da Invoice e
+visualize os PDFs das versões 1 e 2. O motivo da rejeição aparece na
+versão 1. Depois da troca de fornecedor, cole a URL desse pedido e
+confirme a mensagem de recurso indisponível. Após reiniciar o backend
+com a chave padrão, selecione outra vez a identidade para continuar.
+
+O Swagger permite autorizar as quatro rotas de leitura com o JWT emitido
+por `POST /auth/demo/login`. Uma resposta 500 do endpoint de PDF indica
+que o registro autorizado existe, mas o arquivo não pôde ser localizado
+com um caminho válido. Use o ID da versão no log para comparar o registro
+e o conteúdo de `UPLOAD_DIR` em uma sessão administrativa.

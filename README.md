@@ -3,10 +3,10 @@
 Protótipo de gestão de documentos comerciais e logísticos associados a
 pedidos de compra, desenvolvido para o teste técnico da Moura.
 
-A aplicação disponibiliza PostgreSQL com dados fictícios, FastAPI com Swagger
-e uma página Next.js para seleção de identidade. A Fase 3 acrescenta sessão
-de demonstração e mecanismos de autorização. O fluxo de pedidos e documentos
-será implementado em etapas posteriores.
+A Fase 4 disponibiliza consulta de pedidos, progresso dos documentos
+obrigatórios, histórico de versões e decisões e visualização protegida de PDFs.
+Selecione uma identidade fictícia no portal e abra **Consultar pedidos**.
+Fornecedores veem os pedidos de sua empresa e aprovadores veem todos os pedidos.
 
 ## Execução local
 
@@ -50,9 +50,26 @@ ligada à versão analisada. O banco guarda os caminhos relativos dos PDFs,
 e o volume privado `documentos_data` mantém os arquivos. Em produção,
 um serviço de armazenamento de objetos poderia assumir essa função.
 
-Veja a [arquitetura](docs/arquitetura.md), o [guia de desenvolvimento](docs/desenvolvedores.md)
-e as [regras de negócio](docs/requisitos.md).
+## Consultas disponíveis
 
+| Endpoint FastAPI | Resposta |
+| --- | --- |
+| `GET /pedidos` | Lista de pedidos acessíveis, ordenada por número |
+| `GET /pedidos/{n_pedido}` | Pedido, cinco documentos, versões e decisões vigentes e progresso obrigatório |
+| `GET /documentos/{id}/versoes` | Todas as versões e decisões, da mais recente para a mais antiga |
+| `GET /documentos/versoes/{id}/pdf` | PDF da versão solicitada, incluindo versões anteriores |
+
+Os endpoints exigem Bearer JWT. No portal, o servidor Next.js envia a
+credencial e entrega o PDF ao visualizador do navegador pela mesma origem.
+O Swagger apresenta os esquemas de resposta e permite testar a API.
+
+O detalhamento dos contratos e do fluxo de PDFs está na
+[arquitetura](docs/arquitetura.md). Os comandos de teste estão no
+[guia de desenvolvimento](docs/desenvolvedores.md).
+
+Upload, reenvio, aprovação e rejeição ficam para a fase de escrita.
+Cadastro administrativo, autenticação real, Keycloak e notificações ficam
+fora do escopo da Fase 4.
 
 ## Como a API identifica usuários e isola os fornecedores?
 
@@ -67,9 +84,8 @@ As consultas de fornecedores restringem os pedidos no SQL pelo vínculo
 atual. Consultas por identificador incluem a mesma restrição, inclusive
 para documentos, versões e decisões do pedido. Pedidos de outra empresa
 recebem o mesmo 404 de um pedido inexistente. Aprovadores podem consultar
-todos os pedidos. A Fase 3 valida esses mecanismos com consultas internas
-e testes. Os endpoints funcionais de pedidos e documentos ficam para etapa
-posterior.
+todos os pedidos. A API aplica essa regra nas consultas de pedidos, documentos
+e versões, inclusive na entrega dos arquivos.
 
 A seleção de demonstração não comprova a identidade real. Sair apaga o cookie
 do navegador, e uma cópia do JWT pode continuar válida até expirar. Na
