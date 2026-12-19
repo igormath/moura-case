@@ -69,6 +69,10 @@ def detalhar_pedido(n_pedido: str, db: Banco, usuario: Atual) -> PedidoDetalhe:
     pedido = recurso_visivel(db, pedidos_visiveis(usuario).options(*DADOS_PEDIDO).where(
         PedidoCompra.n_pedido == n_pedido,
     ))
+    return detalhe_pedido(db, pedido, usuario)
+
+
+def detalhe_pedido(db: Banco, pedido: PedidoCompra, usuario: Atual) -> PedidoDetalhe:
     obrigatorios = documentos_obrigatorios(pedido.modal, pedido.pais_origem.america_do_sul)
     ultima_versao = (
         select(func.max(VersaoDocumento.numero_versao))

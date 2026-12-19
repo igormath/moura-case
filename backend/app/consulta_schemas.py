@@ -54,3 +54,9 @@ class ProgressoObrigatorio(BaseModel):
 class PedidoDetalhe(PedidoResumo):
     documentos: list[DocumentoResumo]
     progresso_obrigatorio: ProgressoObrigatorio
+
+
+class EnvioCriado(BaseModel):
+    versao: VersaoResumo
+    estado_documento: Estado
+    estado_pedido: Estado
