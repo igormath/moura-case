@@ -1,20 +1,24 @@
 import os
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from unittest.mock import patch
 
 import jwt
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.database import engine, get_session
+from app.domain import Estado
 from app.main import app
 from app.models import Fornecedor, PedidoCompra, UsuarioFornecedor, VersaoDocumento
 from app.security import AUDIENCE, ISSUER
+from documentos_fixture import DocumentosFixture
 
 
 class ConsultasTest(unittest.TestCase):
@@ -232,3 +236,53 @@ class ConsultasTest(unittest.TestCase):
                         self.assertEqual(self.client.get(f"/documentos/versoes/{id}/pdf", headers=colega_headers).status_code, 200)
             finally:
                 transaction.rollback()
+
+
+@unittest.skipUnless(os.getenv("MOURA_TEST_ISOLATED_DB") == "1", "Exige PostgreSQL descartável.")
+class DetalheConcorrenteTest(DocumentosFixture):
+    def test_detalhe_usa_o_mesmo_snapshot_de_uma_decisao_concorrente(self):
+        docs = self.preparar_pedido(INVOICE=Estado.EM_ANALISE, PACKING_LIST=Estado.APROVADO)
+        versao = self.historico(docs["INVOICE"])[0]
+        rota = f"/pedidos/{self.numero}"
+        leu_pedido = Event()
+        confirmou_decisao = Event()
+        conexoes = {}
+
+        def apos_consulta(conn, _cursor, sql, parametros, *_args):
+            if "FROM pedidos_compra" not in sql or self.numero not in parametros.values():
+                return
+            pid = conn.connection.driver_connection.info.backend_pid
+            if "FOR UPDATE OF pedidos_compra" in sql:
+                conexoes["escrita"] = pid
+            elif not leu_pedido.is_set():
+                conexoes["leitura"] = pid
+                leu_pedido.set()
+                self.assertTrue(confirmou_decisao.wait(10))
+
+        event.listen(engine, "after_cursor_execute", apos_consulta)
+        try:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                leitura = executor.submit(self.consultar, rota)
+                try:
+                    self.assertTrue(leu_pedido.wait(10))
+                    decisao = self.client.post(
+                        f"/documentos/versoes/{versao['id']}/decisao",
+                        headers=self.headers[self.aprovador["nome"]],
+                        json={"resultado": "APROVADO"},
+                    )
+                    self.assertEqual(decisao.status_code, 201, decisao.text)
+                finally:
+                    confirmou_decisao.set()
+                anterior = leitura.result(timeout=10).json()
+        finally:
+            event.remove(engine, "after_cursor_execute", apos_consulta)
+
+        self.assertNotEqual(conexoes["leitura"], conexoes["escrita"])
+        self.assertEqual(anterior["estado"], "EM_ANALISE")
+        self.assertEqual(anterior["progresso_obrigatorio"], {"total": 2, "aprovados": 1})
+        invoice = next(doc for doc in anterior["documentos"] if doc["codigo"] == "INVOICE")
+        self.assertEqual(invoice["estado"], "EM_ANALISE")
+        self.assertIsNone(invoice["decisao_atual"])
+        atual = self.consultar(rota).json()
+        self.assertEqual(atual["estado"], "APROVADO")
+        self.assertEqual(atual["progresso_obrigatorio"], {"total": 2, "aprovados": 2})

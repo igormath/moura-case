@@ -69,7 +69,7 @@ def criar_versao(
         if documento.n_pedido != pedido.n_pedido:
             raise recurso_nao_encontrado()
 
-        detalhe = detalhe_pedido(db, pedido, usuario)
+        detalhe = detalhe_pedido(db, pedido.n_pedido, usuario)
         atual = next(doc for doc in detalhe.documentos if doc.id == str(documento_id))
         if atual.estado not in (Estado.PENDENTE, Estado.REJEITADO):
             raise HTTPException(409, "O estado atual do documento não permite um novo envio.")
@@ -84,7 +84,7 @@ def criar_versao(
         )
         db.add(versao)
         db.flush()
-        atualizado = detalhe_pedido(db, pedido, usuario)
+        atualizado = detalhe_pedido(db, pedido.n_pedido, usuario)
         enviado = next(doc for doc in atualizado.documentos if doc.id == str(documento_id))
         atualizar_estado_pedido(pedido, atualizado)
         resposta = EnvioCriado(

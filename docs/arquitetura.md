@@ -89,8 +89,10 @@ Ausência de versão, decisão ou motivo é representada por `null` no campo
 correspondente.
 
 A autorização aplica o vínculo atual com a empresa no SQL, seguindo
-pedido, documento e versão. O detalhe seleciona a maior versão de cada
-documento na própria consulta. Junções carregam autores, aprovadores,
+pedido, documento e versão. O detalhe lê o estado persistido do pedido
+e a maior versão de cada documento no mesmo comando SQL, preservando
+uma visão consistente quando uma escrita é confirmada durante a leitura.
+Junções carregam autores, aprovadores,
 fornecedor e país sem consultas por linha. O histórico carrega todas
 as versões com suas decisões. O backend calcula a obrigatoriedade e
 o estado documental pelas funções de domínio. O estado geral vem da coluna

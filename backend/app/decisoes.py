@@ -91,7 +91,7 @@ def criar_decisao(id: str, dados: NovaDecisao, db: Banco, usuario: AprovadorAtua
 
             if db.get(VersaoDocumento, versao_id) is None:
                 raise recurso_nao_encontrado()
-            detalhe = detalhe_pedido(db, pedido, aprovador)
+            detalhe = detalhe_pedido(db, pedido.n_pedido, aprovador)
             atual = next(doc for doc in detalhe.documentos if doc.id == str(documento_id))
             if atual.versao_atual is None or atual.versao_atual.id != str(versao_id):
                 raise conflito_decisao()
@@ -104,7 +104,7 @@ def criar_decisao(id: str, dados: NovaDecisao, db: Banco, usuario: AprovadorAtua
             )
             db.add(decisao)
             db.flush()
-            atualizado = detalhe_pedido(db, pedido, aprovador)
+            atualizado = detalhe_pedido(db, pedido.n_pedido, aprovador)
             documento = next(doc for doc in atualizado.documentos if doc.id == str(documento_id))
             atualizar_estado_pedido(pedido, atualizado)
             resposta = DecisaoCriada(

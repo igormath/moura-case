@@ -4,7 +4,7 @@ from sqlalchemy.orm import joinedload
 
 from app.auth import Atual, Banco
 from app.authorization import (
-    documento_acessivel, id_recurso, numeros_visiveis, pedidos_visiveis, recurso_visivel,
+    documento_acessivel, id_recurso, numeros_visiveis, pedidos_visiveis, recurso_nao_encontrado,
 )
 from app.consulta_schemas import (
     DecisaoResumo, DocumentoResumo, PedidoDetalhe, PedidoResumo, ProgressoObrigatorio,
@@ -66,14 +66,10 @@ def listar_pedidos(db: Banco, usuario: Atual) -> list[PedidoResumo]:
 
 @router.get("/pedidos/{n_pedido}", tags=["Pedidos"], responses=RECURSO_NAO_ENCONTRADO)
 def detalhar_pedido(n_pedido: str, db: Banco, usuario: Atual) -> PedidoDetalhe:
-    pedido = recurso_visivel(db, pedidos_visiveis(usuario).options(*DADOS_PEDIDO).where(
-        PedidoCompra.n_pedido == n_pedido,
-    ))
-    return detalhe_pedido(db, pedido, usuario)
+    return detalhe_pedido(db, n_pedido, usuario)
 
 
-def detalhe_pedido(db: Banco, pedido: PedidoCompra, usuario: Atual) -> PedidoDetalhe:
-    obrigatorios = documentos_obrigatorios(pedido.modal, pedido.pais_origem.america_do_sul)
+def detalhe_pedido(db: Banco, n_pedido: str, usuario: Atual) -> PedidoDetalhe:
     ultima_versao = (
         select(func.max(VersaoDocumento.numero_versao))
         .where(VersaoDocumento.documento_id == Documento.id)
@@ -81,16 +77,25 @@ def detalhe_pedido(db: Banco, pedido: PedidoCompra, usuario: Atual) -> PedidoDet
         .scalar_subquery()
     )
     consulta = (
-        select(Documento, TipoDocumento, VersaoDocumento)
-        .join(Documento.tipo)
+        pedidos_visiveis(usuario)
+        .add_columns(Documento, TipoDocumento, VersaoDocumento)
+        .outerjoin(PedidoCompra.documentos)
+        .outerjoin(Documento.tipo)
         .outerjoin(Documento.versoes.and_(VersaoDocumento.numero_versao == ultima_versao))
-        .options(*DADOS_VERSAO)
-        .where(Documento.n_pedido == pedido.n_pedido, Documento.n_pedido.in_(numeros_visiveis(usuario)))
+        .options(*DADOS_PEDIDO, *DADOS_VERSAO)
+        .where(PedidoCompra.n_pedido == n_pedido)
         .order_by(TipoDocumento.codigo)
         .execution_options(populate_existing=True)
     )
+    linhas = db.execute(consulta).all()
+    if not linhas:
+        raise recurso_nao_encontrado()
+    pedido = linhas[0][0]
+    obrigatorios = documentos_obrigatorios(pedido.modal, pedido.pais_origem.america_do_sul)
     documentos = []
-    for documento, tipo, versao in db.execute(consulta):
+    for _, documento, tipo, versao in linhas:
+        if documento is None:
+            continue
         decisao = resumo_decisao(versao.decisao) if versao else None
         documentos.append(DocumentoResumo(
             id=str(documento.id), codigo=tipo.codigo, nome=tipo.nome,
