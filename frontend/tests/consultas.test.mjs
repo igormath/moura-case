@@ -68,14 +68,21 @@ test("consultas e PDFs pelo Next.js com alternância de identidades", async () =
   const paginas = await Promise.all(historias.map(async ([, path]) => ({ path, body: await html(path, cookieA) })));
   const invoice = paginas.find(({ body }) => /invoice_v1\.pdf/.test(body));
   assert.ok(invoice);
-  assert.match(invoice.body, /Versão 2.*Atual/);
-  assert.match(invoice.body, /Versão 1.*Anterior/);
+  const historico = invoice.body.replaceAll("<!-- -->", "");
+  assert.match(historico, /Versão 2.*Versão vigente/);
+  assert.match(historico, /Versão 1.*Versão anterior/);
   assert.match(invoice.body, /Dados divergentes no documento fictício\./);
   await html(invoice.path, cookieB, 404);
 
   const pdfs = [...invoice.body.matchAll(/href="(\/documentos\/versoes\/\d+\/pdf)"/g)];
-  assert.equal(pdfs.length, 2);
-  for (const [, path] of pdfs) {
+  assert.equal(pdfs.length, 4);
+  const caminhos = new Set(pdfs.map(([, path]) => path));
+  assert.equal(caminhos.size, 2);
+  assert.deepEqual(
+    [...historico.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map(([, titulo]) => titulo),
+    ["Aprovação · Versão 2", "Reenvio · Versão 2", "Rejeição · Versão 1", "Envio inicial · Versão 1"],
+  );
+  for (const path of caminhos) {
     for (const cookie of [cookieA, cookieAprovador]) {
       const pdf = await requisitar(path, cookie);
       assert.equal(pdf.status, 200);

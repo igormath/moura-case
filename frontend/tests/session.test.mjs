@@ -68,7 +68,7 @@ test("formulário, sessão, troca, recarga, logout e expiração", async () => {
   const second = await select(reviewer, first.pair);
   assert.notEqual(second.token, first.token);
   assert.match(await page(second.pair), new RegExp("<strong>" + escapeRegex(reviewer.nome) + "</strong>"));
-  assert.match(await page(second.pair), / · (?:<!-- -->)?APROVADOR/);
+  assert.match(await page(second.pair), / · (?:<!-- -->)?Aprovador Moura/);
 
   for (const action of ["login", "logout"]) {
     for (const badOrigin of [null, "https://example.test", "null"]) {

@@ -198,7 +198,7 @@ Implementar somente após o fluxo obrigatório funcionar:
 - Notificação de rejeição por e-mail (inclusive simulada).
 - Notificação Microsoft Teams (inclusive simulada).
 - Chat por pedido com autor e data/hora.
-- Histórico completo em linha do tempo.
+- Histórico completo em linha do tempo, implementado na Fase 7. O histórico documental reúne envios, reenvios e decisões do mais recente ao mais antigo. Em caso de empate, aparecem primeiro a versão mais alta e, na mesma versão, a decisão. Inclui responsáveis, motivos registrados, indicação da versão vigente e acesso protegido aos PDFs históricos.
 - Autenticação real.
 
 A Fase 5 fixa o padrão de 10 MiB e usa pypdf para a validação estrutural.

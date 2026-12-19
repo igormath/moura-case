@@ -55,6 +55,17 @@ try {
 
   await selecionar("Bruno Exemplo");
   await abrirPedido("4500012590");
+  const urlDetalhe = page.url();
+  await secao(page, "Bill of Lading").getByRole("link", { name: "Ver histórico" }).click();
+  await page.getByRole("heading", { name: "Envio inicial · Versão 1" }).waitFor();
+  assert.equal(await page.getByRole("list", { name: "Eventos do documento" }).getByRole("listitem").count(), 1);
+  await page.getByText("Em análise", { exact: true }).waitFor();
+  await page.goto(urlDetalhe);
+  await secao(page, "Packing List (lista de volumes)").getByRole("link", { name: "Ver histórico" }).click();
+  await page.getByText("Nenhuma versão enviada para este documento.").waitFor();
+  assert.equal(await page.getByRole("list", { name: "Eventos do documento" }).count(), 0);
+  await page.goto(urlDetalhe);
+
   const invoiceRejeitada = secao(page, "Invoice (fatura comercial)");
   await invoiceRejeitada.getByText("Dados divergentes no documento fictício.").waitFor();
   const urlHistorico = await invoiceRejeitada.getByRole("link", { name: "Abrir PDF da versão 1", exact: false })
@@ -94,7 +105,7 @@ try {
   const inicial = await respostaEmAndamento;
   assert.equal(inicial.status(), 201);
   await invoice.getByText("PDF enviado com sucesso.").waitFor();
-  await invoice.getByText("Aguarda decisão.").waitFor();
+  await invoice.getByText("Em análise", { exact: true }).waitFor();
   await invoice.getByText("Versão atual 1").waitFor();
   const urlInicial = await invoice.getByRole("link", { name: /Abrir PDF da versão 1/ }).getAttribute("href");
   assert.equal(await situacao(page).textContent(), "Pendente");
@@ -102,7 +113,7 @@ try {
 
   await enviar(atrasado, "Enviar PDF", 409, outraAba);
   await atrasado.getByRole("alert").getByText("O estado atual do documento não permite um novo envio.").waitFor();
-  await atrasado.getByText("Aguarda decisão.").waitFor();
+  await atrasado.getByText("Em análise", { exact: true }).waitFor();
   await outraAba.close();
   console.log("Conflito entre abas conferido.");
 
@@ -119,8 +130,8 @@ try {
   await invoiceRejeitada.getByText("Versão atual 2").waitFor();
   assert.equal(await situacao(page).textContent(), "Pendente");
   await invoiceRejeitada.getByRole("link", { name: "Ver histórico" }).click();
-  await page.getByRole("heading", { name: "Versão 2 · Atual" }).waitFor();
-  await page.getByRole("heading", { name: "Versão 1 · Anterior" }).waitFor();
+  await page.getByRole("heading", { name: "Reenvio · Versão 2" }).waitFor();
+  await page.getByRole("heading", { name: "Envio inicial · Versão 1" }).waitFor();
   await page.getByText("Dados divergentes no documento fictício.").waitFor();
   const linkNovo = page.getByRole("link", { name: "Abrir PDF da versão 2", exact: false });
   const urlAtual = await linkNovo.getAttribute("href");
@@ -239,8 +250,8 @@ try {
   assert.equal(await situacao(page).textContent(), "Em análise");
   await invoice.getByRole("link", { name: "Ver histórico" }).click();
   const historicoCiclo = new URL(page.url()).pathname;
-  const antiga = secao(page, "Versão 1 · Anterior");
-  const vigente = secao(page, "Versão 2 · Atual");
+  const antiga = secao(page, "Rejeição · Versão 1");
+  const vigente = secao(page, "Reenvio · Versão 2");
   await antiga.getByText(resultadoInvoice).waitFor();
   assert.equal(await antiga.getByLabel(/Decisão da versão/).count(), 0);
   const abrindoCorrigido = context.waitForEvent("response", {
@@ -250,7 +261,7 @@ try {
   assert.equal((await abrindoCorrigido).status(), 200);
   await escolherDecisao(vigente, "APROVADO");
   await registrar(vigente, "Confirmar aprovação", 201);
-  await vigente.getByText("Aprovado", { exact: true }).waitFor();
+  await secao(page, "Aprovação · Versão 2").getByText("Aprovado", { exact: true }).waitFor();
   await vigente.getByLabel(/Decisão da versão/).waitFor({ state: "detached" });
 
   await selecionar("Bruno Exemplo");
@@ -260,7 +271,7 @@ try {
   assert.equal(await invoice.getByRole("button", { name: "Reenviar PDF" }).count(), 0);
   await invoice.getByRole("link", { name: "Ver histórico" }).click();
   await antiga.getByText(resultadoInvoice).waitFor();
-  await vigente.getByText("Aprovado", { exact: true }).waitFor();
+  await secao(page, "Aprovação · Versão 2").getByText("Aprovado", { exact: true }).waitFor();
   for (const [url, conteudo] of [[urlInicial, pdf], [urlCicloAtual, corrigido]]) {
     const resposta = await page.request.get(url);
     assert.equal(resposta.status(), 200);
