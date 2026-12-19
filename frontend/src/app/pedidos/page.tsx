@@ -5,7 +5,7 @@ import { Data, ErroConsulta, modais, Situacao } from "./apresentacao";
 async function ListaPedidos() {
   const pedidos = await listarPedidos();
   if (!pedidos) return <ErroConsulta />;
-  if (!pedidos.length) return <p>Nenhum pedido disponível para esta identidade.</p>;
+  if (!pedidos.length) return <p className="estado-vazio">Nenhum pedido disponível para esta identidade.</p>;
 
   return (
     <div className="tabela-pedidos" role="region" aria-label="Lista de pedidos" tabIndex={0}>

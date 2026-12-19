@@ -69,7 +69,7 @@ export function RegistrarDecisao({
           </select>
           {resultado && (
             <>
-              <label htmlFor={`motivo-${id}`}>{rejeicao ? "Motivo da rejeição" : "Motivo (opcional)"}</label>
+              <label htmlFor={`motivo-${id}`}>{rejeicao ? "Motivo da rejeição" : "Motivo (opcional)"}{rejeicao && <span aria-hidden="true"> (obrigatório)</span>}</label>
               <textarea id={`motivo-${id}`} name="motivo" rows={3} required={rejeicao} disabled={ocupado} />
             </>
           )}

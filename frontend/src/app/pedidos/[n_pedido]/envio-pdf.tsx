@@ -59,16 +59,15 @@ export function EnvioPdf({
       {permiteEnvio && (
         <form method="post" encType="multipart/form-data" action={`/documentos/${id}/versoes`}
           onSubmit={enviar} className="envio-pdf">
-          <label htmlFor={`arquivo-${id}`}>Selecionar PDF de {nome}</label>
+          <label htmlFor={`arquivo-${id}`}>Selecionar PDF de {nome} <span>(obrigatório)</span></label>
           <input id={`arquivo-${id}`} name="arquivo" type="file" accept=".pdf,application/pdf"
             aria-describedby={`limite-${id}`} required disabled={ocupado} />
           <p id={`limite-${id}`}>PDF de até {maximo}.</p>
           <button type="submit" disabled={ocupado}>
-            {enviando ? "Enviando…" : acao}
+            {enviando ? "Enviando…" : atualizando ? "Atualizando…" : acao}
           </button>
         </form>
       )}
-      {estado === "EM_ANALISE" && <p>Aguarda decisão.</p>}
       {mensagem && <p role={mensagem.erro ? "alert" : "status"}>{mensagem.texto}</p>}
     </>
   );

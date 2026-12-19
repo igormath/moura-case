@@ -16,6 +16,7 @@ export default async function DetalhePage({ params }: { params: Promise<{ n_pedi
   const progresso = pedido.progresso_obrigatorio;
   return (
     <>
+      <p className="voltar"><a href="/pedidos">Voltar à lista de pedidos</a></p>
       <h1>Pedido {pedido.n_pedido}</h1>
       <dl className="dados-pedido">
         <div><dt>Fornecedor</dt><dd>{pedido.fornecedor}</dd></div>
@@ -25,13 +26,14 @@ export default async function DetalhePage({ params }: { params: Promise<{ n_pedi
         <div><dt>Situação geral</dt><dd><Situacao estado={pedido.estado} /></dd></div>
       </dl>
       <h2>Documentos do pedido</h2>
-      <p><strong>{progresso.aprovados} de {progresso.total}</strong> documentos obrigatórios aprovados.</p>
+      <p id="progresso-documentos"><strong>{progresso.aprovados} de {progresso.total}</strong> documentos obrigatórios aprovados.</p>
+      <progress max={progresso.total} value={progresso.aprovados} aria-labelledby="progresso-documentos" />
       <ul className="lista-documentos">
-        {pedido.documentos.map((doc) => (
+        {[...pedido.documentos].sort((a, b) => Number(b.obrigatorio) - Number(a.obrigatorio)).map((doc) => (
           <li key={doc.id}>
             <section aria-labelledby={`documento-${doc.id}`}>
-              <h3 id={`documento-${doc.id}`}>{doc.nome}</h3>
-              <p>{doc.obrigatorio ? "Obrigatório" : "Opcional"} · <Situacao estado={doc.estado} /></p>
+              <header className="documento-header"><h3 id={`documento-${doc.id}`}>{doc.nome}</h3>
+              <p>{doc.obrigatorio ? "Obrigatório" : "Opcional"} · <Situacao estado={doc.estado} /></p></header>
               {doc.versao_atual && (
                 <>
                   <p><strong>Versão atual {doc.versao_atual.numero_versao}</strong></p>

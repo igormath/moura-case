@@ -1,12 +1,22 @@
 :root {
   color-scheme: light;
-  background: #edf2f6;
+  --primaria: #173c63;
+  --borda: #d4dee7;
+  --superficie: #fff;
+  --suave: #f6f8fb;
+  --texto-secundario: #445c71;
+  background: #f0f4f8;
   color: #172b40;
   font-family: system-ui, sans-serif;
 }
 
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
+  line-height: 1.5;
 }
 
 main {
@@ -16,7 +26,7 @@ main {
 
 h1 {
   margin: 0;
-  font-size: clamp(2rem, 6vw, 3rem);
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
   letter-spacing: -0.04em;
 }
 
@@ -25,9 +35,9 @@ h2 {
   font-size: 1.2rem;
 }
 
-section {
-  background: white;
-  border: 1px solid #d4dee7;
+.identificacao section, .lista-documentos section, .estado-vazio {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
   border-radius: 12px;
   margin: 1rem 0;
   padding: 1.25rem;
@@ -37,7 +47,7 @@ label, select {
   display: block;
 }
 
-select, button, textarea {
+select, textarea {
   font: inherit;
   padding: 0.55rem 0.8rem;
   border-radius: 6px;
@@ -49,20 +59,23 @@ select, textarea {
   margin: 0.4rem 0 1rem;
 }
 
-button {
-  border: 1px solid #173c63;
+button, .botao {
+  font: inherit;
+  padding: 0.55rem 0.8rem;
+  border-radius: 6px;
+  border: 1px solid var(--primaria);
   color: white;
-  background: #173c63;
+  background: var(--primaria);
   cursor: pointer;
 }
 
 .secondary {
-  color: #173c63;
-  background: white;
+  color: var(--primaria);
+  background: var(--superficie);
 }
 
 footer {
-  color: #445c71;
+  color: var(--texto-secundario);
   font-size: 0.875rem;
 }
 
@@ -71,7 +84,7 @@ a {
   text-underline-offset: 0.15em;
 }
 
-a:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+:focus-visible {
   outline: 2px solid #174d7a;
   outline-offset: 3px;
 }
@@ -106,8 +119,8 @@ a:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visi
 .tabela-pedidos {
   margin-top: 1.5rem;
   overflow-x: auto;
-  background: white;
-  border: 1px solid #d4dee7;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
   border-radius: 12px;
 }
 
@@ -119,11 +132,11 @@ table {
 
 th, td {
   padding: 0.8rem;
-  border-bottom: 1px solid #d4dee7;
+  border-bottom: 1px solid var(--borda);
 }
 
 thead {
-  background: #f6f8fb;
+  background: var(--suave);
 }
 
 tbody tr:last-child > * {
@@ -132,9 +145,13 @@ tbody tr:last-child > * {
 
 .dados-pedido {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
   gap: 1rem;
-  margin: 1.5rem 0;
+  margin: 1.25rem 0 1.75rem;
+  padding: 1rem;
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  background: var(--superficie);
 }
 
 .dados-pedido dt {
@@ -192,6 +209,16 @@ tbody tr:last-child > * {
 
 .envio-pdf input {
   max-width: 100%;
+  font: inherit;
+}
+
+.envio-pdf input::file-selector-button {
+  font: inherit;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid #7c8e9f;
+  border-radius: 6px;
+  background: var(--superficie);
+  color: var(--primaria);
 }
 
 .envio-pdf p {
@@ -200,9 +227,114 @@ tbody tr:last-child > * {
 
 .envio-pdf button:disabled, .registro-decisao button:disabled {
   opacity: 0.65;
-  cursor: wait;
+  cursor: not-allowed;
 }
 
 .registro-decisao textarea {
   width: min(100%, 32rem);
+}
+
+a.botao {
+  display: inline-block;
+  color: white;
+  text-decoration: none;
+}
+
+summary {
+  cursor: pointer;
+}
+
+thead th, td:nth-last-child(2) {
+  white-space: nowrap;
+}
+
+tbody tr:hover, tbody tr:focus-within {
+  background: var(--suave);
+}
+
+.voltar, .evento-meta {
+  color: var(--texto-secundario);
+  font-size: 0.9rem;
+}
+
+progress {
+  display: block;
+  width: min(100%, 21rem);
+  accent-color: var(--primaria);
+}
+
+.documento-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+}
+
+.documento-header h3, .documento-header p {
+  margin: 0;
+}
+
+.lista-documentos section > p, .linha-tempo section > p {
+  margin: 0.5rem 0;
+}
+
+.acoes-documento {
+  margin-top: 0.75rem;
+}
+
+.envio-pdf, .registro-decisao {
+  border-top: 1px solid var(--borda);
+  padding-top: 0.8rem;
+}
+
+.envio-pdf p {
+  font-size: 0.875rem;
+  color: var(--texto-secundario);
+}
+
+[role="alert"], [role="status"], .motivo {
+  overflow-wrap: anywhere;
+}
+
+p[role="alert"] {
+  color: #8b232d;
+}
+
+p[role="status"] {
+  color: #165635;
+}
+
+.linha-tempo {
+  list-style: none;
+  padding: 0;
+  margin: 1.25rem 0;
+  overflow-wrap: anywhere;
+}
+
+.linha-tempo li {
+  position: relative;
+  padding: 0 0 1rem 1.25rem;
+  border-left: 2px solid var(--borda);
+}
+
+.linha-tempo li::before {
+  content: "";
+  position: absolute;
+  inset: 1rem auto auto -0.37rem;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--primaria);
+}
+
+.linha-tempo section {
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+
+.linha-tempo h2 {
+  margin: 0;
 }

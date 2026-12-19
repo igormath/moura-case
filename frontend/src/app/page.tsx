@@ -40,7 +40,7 @@ export default async function Home({
       : null;
 
   return (
-    <main>
+    <main className="identificacao">
       <header>
         <h1>Portal de documentos</h1>
         <p>Ambiente de demonstração com identidades fictícias.</p>
@@ -50,9 +50,9 @@ export default async function Home({
         <h2 id="session-title">Sessão</h2>
         {user && (
           <>
-            <p><strong>{user.nome}</strong> · {user.role}</p>
+            <p><strong>{user.nome}</strong> · {user.role === "FORNECEDOR" ? "Fornecedor" : "Aprovador Moura"}</p>
             {user.fornecedor && <p>{user.fornecedor}</p>}
-            <p><a href="/pedidos">Consultar pedidos</a></p>
+            <p><a className="botao" href="/pedidos">Consultar pedidos</a></p>
           </>
         )}
         {session.state === "anonymous" && <p>Nenhuma sessão ativa.</p>}
@@ -73,12 +73,16 @@ export default async function Home({
             <label htmlFor="identity">Identidade fictícia</label>
             <select id="identity" name="identidade" defaultValue="" required>
               <option value="" disabled>Escolha uma identidade</option>
-              {identities.map((identity) => {
-                const value = identity.categoria + ":" + identity.id;
-                return (
-                  <option key={value} value={value}>
-                    {identity.nome} · {identity.fornecedor ?? "Aprovador Moura"}
-                  </option>
+              {(["fornecedor", "aprovador"] as const).map((categoria) => {
+                const grupo = identities.filter((identity) => identity.categoria === categoria);
+                return grupo.length > 0 && (
+                  <optgroup key={categoria} label={categoria === "fornecedor" ? "Fornecedores" : "Aprovadores"}>
+                    {grupo.map((identity) => (
+                      <option key={identity.id} value={`${categoria}:${identity.id}`}>
+                        {identity.nome}{identity.fornecedor && ` · ${identity.fornecedor}`}
+                      </option>
+                    ))}
+                  </optgroup>
                 );
               })}
             </select>
@@ -87,9 +91,9 @@ export default async function Home({
         ) : <p>{identities ? "Nenhuma identidade disponível." : "Identidades indisponíveis no momento."}</p>}
       </section>
 
-      <footer>
+      <footer><details><summary>Diagnóstico do ambiente</summary><p>
         {healthy ? "API conectada ao PostgreSQL." : "Conexão com a API ou o PostgreSQL indisponível."}
-      </footer>
+      </p></details></footer>
     </main>
   );
 }
