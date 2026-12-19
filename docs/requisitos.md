@@ -123,12 +123,12 @@ A especificação permite seleção de perfil/identidade de demonstração sem l
 | RF-05 | Reenviar | Usuário fornecedor vê motivo de rejeição, envia novo PDF e cria versão seguinte em análise |
 | RF-06 | Consultar histórico | Exibir ao menos a versão anterior de cada documento e a respectiva decisão; preservar arquivos e decisões anteriores |
 
-A Fase 4 implementa RF-01, a parte de consulta de RF-02 e RF-06. Ambos
-os perfis podem abrir a versão autorizada no visualizador de PDF. A consulta
-mostra os cinco tipos do pedido, a situação persistida e o progresso
-calculado com os obrigatórios aprovados. O histórico inclui todas as
-versões e as respectivas decisões. RF-03, as operações de decisão de RF-04
-e o reenvio de RF-05 ficam para a fase de escrita.
+A Fase 4 implementa RF-01, a consulta de RF-02 e RF-06. A Fase 5 acrescenta
+as ações de envio de RF-02, o envio de RF-03 e o reenvio de RF-05.
+Somente fornecedores autorizados enviam PDFs, com limite padrão de 10 MiB e
+validação estrutural. O envio muda o estado documental para EM_ANALISE e
+recalcula o estado geral conforme RN-04, preservando todo o histórico.
+As decisões de RF-04 pertencem à Fase 6.
 
 ## 4. Requisitos técnicos (seções 3 e 6)
 
@@ -191,7 +191,8 @@ Implementar somente após o fluxo obrigatório funcionar:
 - Histórico completo em linha do tempo.
 - Autenticação real.
 
-O limite exato de upload, a técnica de validação de conteúdo, a implementação de autenticação e as notificações ainda não foram definidos.
+A Fase 5 fixa o padrão de 10 MiB e usa pypdf para a validação estrutural.
+Autenticação real e notificações continuam como possibilidades de evolução.
 
 ## 8. Entrega e avaliação (seções 9 e 10)
 

@@ -111,6 +111,23 @@ O controle transacional do marcador está descrito no
 
 O limite de tamanho de upload e a técnica concreta de validação do conteúdo PDF serão escolhidos e documentados no desenvolvimento do fluxo de upload. A proposta de produção não exige incorporar S3 agora.
 
+### Implementação do upload na Fase 5
+
+O backend recebe até 10 MiB por arquivo por padrão, valida a estrutura com
+pypdf e grava o conteúdo em `{pedido}/{tipo}/v{numero}-{uuid}.pdf`.
+O caminho relativo é gerado no servidor. O modo de criação exclusiva
+impede sobrescrita e a gravação é sincronizada antes do commit SQL.
+O nome original tratado fica nos metadados.
+
+O fluxo remove somente o arquivo criado pela tentativa quando a escrita
+falha ou quando há erro antes do commit. Uma exceção durante a chamada
+de commit preserva o PDF, pois o resultado pode ser incerto. A mesma
+ressalva sobre órfãos após uma interrupção abrupta se aplica. Os caminhos
+e a rotina de publicação do seed continuam descritos na seção anterior.
+
+O [ADR-008](008-bloqueio-escritas-por-pedido.md) define o protocolo de
+serialização das escritas. Veja os [contratos de upload](../arquitetura.md#envio-de-pdfs).
+
 ## Referências
 
 - [Requisitos e regras de negócio](../requisitos.md)

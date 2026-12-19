@@ -3,10 +3,11 @@
 Protótipo de gestão de documentos comerciais e logísticos associados a
 pedidos de compra, desenvolvido para o teste técnico da Moura.
 
-A Fase 4 disponibiliza consulta de pedidos, progresso dos documentos
+O portal disponibiliza consulta de pedidos, progresso dos documentos
 obrigatórios, histórico de versões e decisões e visualização protegida de PDFs.
-Selecione uma identidade fictícia no portal e abra **Consultar pedidos**.
-Fornecedores veem os pedidos de sua empresa e aprovadores veem todos os pedidos.
+Selecione uma identidade fictícia e abra **Consultar pedidos**. Fornecedores
+podem enviar ou reenviar PDFs nos pedidos da própria empresa. Aprovadores
+podem consultar todos os pedidos e seus arquivos.
 
 ## Execução local
 
@@ -50,13 +51,14 @@ ligada à versão analisada. O banco guarda os caminhos relativos dos PDFs,
 e o volume privado `documentos_data` mantém os arquivos. Em produção,
 um serviço de armazenamento de objetos poderia assumir essa função.
 
-## Consultas disponíveis
+## Consultas e envios disponíveis
 
 | Endpoint FastAPI | Resposta |
 | --- | --- |
 | `GET /pedidos` | Lista de pedidos acessíveis, ordenada por número |
 | `GET /pedidos/{n_pedido}` | Pedido, cinco documentos, versões e decisões vigentes e progresso obrigatório |
 | `GET /documentos/{id}/versoes` | Todas as versões e decisões, da mais recente para a mais antiga |
+| `POST /documentos/{id}/versoes` | Envio ou reenvio no campo multipart `arquivo`. Responde 201 com a versão e os estados atualizados |
 | `GET /documentos/versoes/{id}/pdf` | PDF da versão solicitada, incluindo versões anteriores |
 
 Os endpoints exigem Bearer JWT. No portal, o servidor Next.js envia a
@@ -67,9 +69,25 @@ O detalhamento dos contratos e do fluxo de PDFs está na
 [arquitetura](docs/arquitetura.md). Os comandos de teste estão no
 [guia de desenvolvimento](docs/desenvolvedores.md).
 
-Upload, reenvio, aprovação e rejeição ficam para a fase de escrita.
-Cadastro administrativo, autenticação real, Keycloak e notificações ficam
-fora do escopo da Fase 4.
+## Envio e reenvio
+
+No detalhe do pedido, use **Enviar PDF** em um documento pendente ou
+**Reenviar PDF** em um rejeitado. Com Bruno Exemplo, o pedido **4500012594**
+tem documentos pendentes e o **4500012590** tem uma Invoice rejeitada.
+A versão enviada fica **Em análise**. O histórico continua mostrando os
+PDFs anteriores e as respectivas decisões, com o motivo da rejeição.
+Aprovação e rejeição pertencem à Fase 6.
+
+O limite padrão é **10 MiB** por arquivo, configurável por
+`MAX_UPLOAD_SIZE_BYTES`. O backend verifica extensão, tipo declarado,
+assinatura e estrutura com pypdf, incluindo a leitura de ao menos uma página
+sem senha. A verificação é estrutural. Análise antimalware, sanitização e
+verificação da legitimidade ficam fora desse escopo.
+
+A suíte prioriza autorização, transições, disputas simultâneas e falhas na
+gravação ou no commit. Esses cenários verificam o isolamento das empresas, a
+preservação do histórico e a coerência entre o banco e os PDFs. Veja os
+[comandos de teste](docs/desenvolvedores.md#testes-de-sessão-consultas-e-envios).
 
 ## Como a API identifica usuários e isola os fornecedores?
 

@@ -26,10 +26,10 @@ flowchart LR
         docs[(documentos_data)]
         data[(postgres_data)]
         front -->|Saúde e seleção de identidade| api
-        front -->|Consultas e Range com Bearer JWT| api
+        front -->|Consultas, Range e upload com Bearer JWT| api
         api -->|JSON ou streaming de PDF| front
         api -->|Identidade, escopo e caminho registrado| db
-        api -->|Leitura do PDF resolvido em UPLOAD_DIR| docs
+        api -->|Leitura e gravação exclusiva em UPLOAD_DIR| docs
         db --- data
     end
     browser -->|Páginas e PDF na mesma origem com cookie HttpOnly| front
@@ -55,6 +55,8 @@ BFF com a API usa o endereço interno e o Bearer recuperado do cookie.
 | `backend/app/authorization.py` | Roles e consultas SQL com escopo de acesso |
 | `backend/app/consultas.py` e `consulta_schemas.py` | Consultas de pedidos, documentos e versões, com contratos Pydantic |
 | `backend/app/pdfs.py` | Validação do caminho privado e entrega da versão autorizada |
+| `backend/app/upload_pdf.py` | Leitura limitada do multipart e validação estrutural |
+| `backend/app/uploads.py` | Autorização de escrita, gravação exclusiva, versionamento e transação |
 | `frontend/src/server/` | Cliente interno da API, cookie e validação de origem |
 | `frontend/src/app/session/` | Início e encerramento de sessão |
 | `backend/app/models.py`, `migrations/` e `seed.py` | Modelagem e carga de demonstração existentes |
@@ -105,6 +107,7 @@ do banco recebem 503.
 | `/pedidos/{n_pedido}` | Informações gerais, progresso e situação de cada documento |
 | `/pedidos/{n_pedido}/documentos/{id}` | Histórico do documento associado ao pedido, incluindo versões rejeitadas |
 | `/documentos/versoes/{id}/pdf` | Rota explícita para entrega protegida de PDF pelo servidor Next.js |
+| `/documentos/{id}/versoes` | Rota POST explícita para encaminhar um multipart de upload ao FastAPI |
 
 O BFF recupera o cookie HttpOnly e usa o JWT em chamadas de servidor para
 servidor ao FastAPI. As páginas renderizam por requisição. Chamadas
@@ -130,3 +133,62 @@ O volume é privado ao backend. Caminho inválido e arquivo ausente
 geram HTTP 500 com a mensagem pública **PDF indisponível**. O log
 registra o ID da versão e a classe da falha para diagnóstico. Uma
 consulta preserva os registros e arquivos mesmo quando há inconsistência.
+
+## Envio de PDFs
+
+`POST /documentos/{id}/versoes` recebe exatamente um arquivo no campo
+`arquivo` de `multipart/form-data`. O ID é o do documento lógico. Um
+sucesso retorna 201 com `versao` no formato `VersaoResumo` da leitura,
+`estado_documento` com `EM_ANALISE` e `estado_pedido` com a situação
+recalculada. O contrato Swagger declara o arquivo e a autenticação Bearer.
+
+| Status | Condição |
+| --- | --- |
+| 401 | Identidade ausente, inválida ou expirada |
+| 403 | Role insuficiente ou origem divergente/ausente no BFF |
+| 404 | Documento inexistente ou fora do escopo |
+| 409 | Documento já em análise ou aprovado |
+| 413 | Tamanho real do arquivo ou do corpo acima do limite |
+| 415 | Tipo da requisição, extensão ou tipo declarado do arquivo incompatível |
+| 422 | Formulário, nome ou conteúdo do PDF inválido |
+| 500 | Falha operacional na gravação ou no processamento |
+| 503 | Banco indisponível ou falha de comunicação entre BFF e API |
+
+O BFF verifica `SESSION_ORIGIN`, recupera o JWT do cookie HttpOnly e
+transmite o multipart à rota FastAPI específica. Ambos contam os bytes
+recebidos, com até 64 KiB de margem para a estrutura do multipart.
+O backend verifica também o tamanho do arquivo sem contar o envelope.
+O limite padrão por arquivo é 10 MiB. Arquivos maiores que o limite de
+spooling do parser são transferidos para um temporário. O backend limpa
+esses temporários ao fim da operação, inclusive em falhas de parsing.
+O Starlette está fixado na versão testada porque a limpeza de uma parte
+multipart truncada usa o registro de temporários do próprio parser.
+O tipo declarado, a assinatura e a leitura estrutural com pypdf são
+checagens complementares. Exige-se uma página acessível sem senha.
+Essa validação tem alcance estrutural. Antimalware, sanitização completa
+e verificação da legitimidade do PDF exigem controles próprios.
+
+A transação inicial de leitura termina antes do recebimento. Depois da
+validação, a transação de escrita bloqueia a linha do pedido com
+`FOR UPDATE OF pedidos_compra`, revalida o acesso e consulta novamente as
+versões vigentes. A versão 1 é criada para PENDENTE e a próxima para REJEITADO.
+O arquivo fica sob `UPLOAD_DIR` em `{pedido}/{tipo}/v{n}-{uuid}.pdf`,
+com criação exclusiva. O nome fornecido, sem componentes de caminho ou
+caracteres de controle e limitado a 255 caracteres, fica só nos metadados.
+O backend insere e consulta a versão nova e usa as funções de domínio
+para recalcular o estado do pedido com os obrigatórios. Os dois registros
+são confirmados na mesma transação. O BFF encaminha a resposta sem cache
+e sem retry automático. O detalhe do pedido refaz suas consultas após
+sucesso ou conflito e o histórico é lido na respectiva página.
+
+A transação SQL cobre metadados e estado do pedido. O volume tem consistência
+por compensação. O backend remove somente o arquivo criado pela tentativa
+quando há falha de gravação ou falha conhecida antes de iniciar o commit.
+Uma exceção durante o commit preserva o arquivo e gera log para diagnóstico.
+Uma interrupção abrupta também pode deixar arquivo órfão. A reconciliação
+fica como possibilidade de evolução.
+
+Toda futura escrita de versão ou decisão do mesmo pedido deve adquirir essa
+mesma trava, inclusive a aprovação e a rejeição da Fase 6.
+Veja o [ADR-003](decisoes/003-armazenamento-pdfs.md) e o
+[ADR-008](decisoes/008-bloqueio-escritas-por-pedido.md).
