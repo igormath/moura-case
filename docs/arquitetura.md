@@ -26,7 +26,7 @@ flowchart LR
         docs[(documentos_data)]
         data[(postgres_data)]
         front -->|Saúde e seleção de identidade| api
-        front -->|Consultas, Range e upload com Bearer JWT| api
+        front -->|Consultas, Range, uploads e decisões com Bearer JWT| api
         api -->|JSON ou streaming de PDF| front
         api -->|Identidade, escopo e caminho registrado| db
         api -->|Leitura e gravação exclusiva em UPLOAD_DIR| docs
@@ -57,6 +57,8 @@ BFF com a API usa o endereço interno e o Bearer recuperado do cookie.
 | `backend/app/pdfs.py` | Validação do caminho privado e entrega da versão autorizada |
 | `backend/app/upload_pdf.py` | Leitura limitada do multipart e validação estrutural |
 | `backend/app/uploads.py` | Autorização de escrita, gravação exclusiva, versionamento e transação |
+| `backend/app/decisoes.py` | Validação e registro imutável da decisão sobre uma versão |
+| `backend/app/escritas.py` | Bloqueio compartilhado por pedido e chamada ao cálculo do estado geral |
 | `frontend/src/server/` | Cliente interno da API, cookie e validação de origem |
 | `frontend/src/app/session/` | Início e encerramento de sessão |
 | `backend/app/models.py`, `migrations/` e `seed.py` | Modelagem e carga de demonstração existentes |
@@ -108,6 +110,7 @@ do banco recebem 503.
 | `/pedidos/{n_pedido}/documentos/{id}` | Histórico do documento associado ao pedido, incluindo versões rejeitadas |
 | `/documentos/versoes/{id}/pdf` | Rota explícita para entrega protegida de PDF pelo servidor Next.js |
 | `/documentos/{id}/versoes` | Rota POST explícita para encaminhar um multipart de upload ao FastAPI |
+| `/documentos/versoes/{id}/decisao` | Rota POST explícita para encaminhar a decisão ao FastAPI |
 
 O BFF recupera o cookie HttpOnly e usa o JWT em chamadas de servidor para
 servidor ao FastAPI. As páginas renderizam por requisição. Chamadas
@@ -188,7 +191,68 @@ Uma exceção durante o commit preserva o arquivo e gera log para diagnóstico.
 Uma interrupção abrupta também pode deixar arquivo órfão. A reconciliação
 fica como possibilidade de evolução.
 
-Toda futura escrita de versão ou decisão do mesmo pedido deve adquirir essa
-mesma trava, inclusive a aprovação e a rejeição da Fase 6.
 Veja o [ADR-003](decisoes/003-armazenamento-pdfs.md) e o
 [ADR-008](decisoes/008-bloqueio-escritas-por-pedido.md).
+
+## Decisões sobre versões
+
+`POST /documentos/versoes/{id}/decisao` recebe o ID decimal da versão e
+um JSON com `resultado` igual a `APROVADO` ou `REJEITADO`. Para aprovar,
+`{"resultado":"APROVADO"}` é suficiente. Para rejeitar, inclua
+`motivo` com texto. O backend remove os espaços das extremidades. Um
+motivo em branco na aprovação vira `null`. O campo usa `TEXT` no banco
+e o contrato rejeita campos extras.
+
+Somente a role `APROVADOR` pode registrar a decisão, sobre pedidos de
+qualquer fornecedor. O backend determina o autor a partir da sessão e
+registra o horário em UTC. A resposta 201 tem este formato.
+
+```json
+{
+  "decisao": {
+    "id": "23",
+    "versao_documento_id": "19",
+    "aprovador_id": "1",
+    "resultado": "REJEITADO",
+    "motivo": "Corrigir o valor da Invoice",
+    "aprovador": "Carla Exemplo",
+    "decidido_em": "2026-12-19T17:00:00Z"
+  },
+  "estado_documento": "REJEITADO",
+  "estado_pedido": "REJEITADO"
+}
+```
+
+| Status | Condição |
+| --- | --- |
+| 401 | Identidade ausente, inválida ou expirada |
+| 403 | Role insuficiente ou origem ausente ou divergente no BFF |
+| 404 | Versão inexistente |
+| 409 | Versão histórica, decisão existente ou estado incompatível |
+| 422 | JSON, resultado, motivo ou campos inválidos |
+| 500 | Falha operacional |
+| 503 | PostgreSQL indisponível ou falha de comunicação entre BFF e API |
+
+A primeira consulta obtém a associação ao pedido e ao documento. A transação
+de escrita trava a mesma linha do pedido usada no upload, revalida a
+identidade e consulta a versão vigente e sua decisão com dados atualizados.
+Somente a versão vigente em `EM_ANALISE` pode receber uma decisão.
+A restrição única de `decisoes.versao_documento_id` reforça essa regra.
+A inserção e o estado geral calculado pelas funções de domínio são
+confirmados juntos. Apenas documentos obrigatórios influenciam o estado
+geral. A transação reverte ambas as escritas se a atualização do pedido
+falhar. A trava dura até o fim da transação, durante a qual são realizadas
+somente operações no banco. A abertura do PDF é uma leitura independente.
+[ADR-008](decisoes/008-bloqueio-escritas-por-pedido.md)
+
+O BFF exige `Origin` igual à origem configurada em `SESSION_ORIGIN` e
+envia o Bearer usando o cookie HttpOnly. O portal mostra a ação somente
+para aprovadores nas versões vigentes em análise. Em 201 ou 409, atualiza
+a página com os dados do backend. Em caso de resultado incerto, a consulta
+ao histórico permite verificar o efeito da operação antes de outra tentativa.
+O BFF encaminha cada solicitação uma vez.
+
+O detalhe do pedido e o histórico exibem a decisão, o motivo, o autor e a
+data aos dois perfis autorizados a ler o pedido. O fornecedor pode reenviar
+uma versão rejeitada. As versões anteriores, seus PDFs e suas decisões
+permanecem consultáveis. A decisão é imutável pelo portal e pela API.

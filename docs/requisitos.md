@@ -128,7 +128,17 @@ as ações de envio de RF-02, o envio de RF-03 e o reenvio de RF-05.
 Somente fornecedores autorizados enviam PDFs, com limite padrão de 10 MiB e
 validação estrutural. O envio muda o estado documental para EM_ANALISE e
 recalcula o estado geral conforme RN-04, preservando todo o histórico.
-As decisões de RF-04 pertencem à Fase 6.
+A Fase 6 implementa RF-04 e as ações de análise de RF-02. O aprovador pode
+decidir sobre a versão vigente em análise de qualquer documento, inclusive
+opcionais. Cada versão admite uma única decisão imutável, com autor e horário
+atribuídos pelo backend. A rejeição exige motivo com conteúdo. O fornecedor
+consulta a rejeição e pode reenviar, preservando o histórico. A decisão e
+o estado do pedido são confirmados na mesma transação e usam a trava por
+pedido compartilhada com os envios.
+[Contrato e concorrência](arquitetura.md#decisões-sobre-versões)
+
+Edição, exclusão ou reversão de decisões, notificações e autenticação real
+ficam fora da Fase 6.
 
 ## 4. Requisitos técnicos (seções 3 e 6)
 

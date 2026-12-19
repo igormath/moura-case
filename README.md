@@ -7,7 +7,7 @@ O portal disponibiliza consulta de pedidos, progresso dos documentos
 obrigatórios, histórico de versões e decisões e visualização protegida de PDFs.
 Selecione uma identidade fictícia e abra **Consultar pedidos**. Fornecedores
 podem enviar ou reenviar PDFs nos pedidos da própria empresa. Aprovadores
-podem consultar todos os pedidos e seus arquivos.
+podem consultar todos os pedidos e decidir sobre as versões em análise.
 
 ## Execução local
 
@@ -51,7 +51,7 @@ ligada à versão analisada. O banco guarda os caminhos relativos dos PDFs,
 e o volume privado `documentos_data` mantém os arquivos. Em produção,
 um serviço de armazenamento de objetos poderia assumir essa função.
 
-## Consultas e envios disponíveis
+## API de pedidos e documentos
 
 | Endpoint FastAPI | Resposta |
 | --- | --- |
@@ -59,6 +59,7 @@ um serviço de armazenamento de objetos poderia assumir essa função.
 | `GET /pedidos/{n_pedido}` | Pedido, cinco documentos, versões e decisões vigentes e progresso obrigatório |
 | `GET /documentos/{id}/versoes` | Todas as versões e decisões, da mais recente para a mais antiga |
 | `POST /documentos/{id}/versoes` | Envio ou reenvio no campo multipart `arquivo`. Responde 201 com a versão e os estados atualizados |
+| `POST /documentos/versoes/{id}/decisao` | Aprovação ou rejeição da versão vigente por um aprovador. Responde 201 com a decisão e os estados atualizados |
 | `GET /documentos/versoes/{id}/pdf` | PDF da versão solicitada, incluindo versões anteriores |
 
 Os endpoints exigem Bearer JWT. No portal, o servidor Next.js envia a
@@ -69,14 +70,24 @@ O detalhamento dos contratos e do fluxo de PDFs está na
 [arquitetura](docs/arquitetura.md). Os comandos de teste estão no
 [guia de desenvolvimento](docs/desenvolvedores.md).
 
-## Envio e reenvio
+## Envio, análise e reenvio
 
 No detalhe do pedido, use **Enviar PDF** em um documento pendente ou
 **Reenviar PDF** em um rejeitado. Com Bruno Exemplo, o pedido **4500012594**
 tem documentos pendentes e o **4500012590** tem uma Invoice rejeitada.
 A versão enviada fica **Em análise**. O histórico continua mostrando os
 PDFs anteriores e as respectivas decisões, com o motivo da rejeição.
-Aprovação e rejeição pertencem à Fase 6.
+Para completar o ciclo no pedido **4500012594**, envie a Invoice e a Packing
+List como Bruno Exemplo. Troque para Carla Exemplo e abra o PDF da Invoice.
+No pedido ou no histórico, selecione **Rejeitar**, informe o motivo e confirme.
+Volte para Bruno, consulte o motivo e reenvie a Invoice. Como Carla, aprove
+a nova versão e a Packing List. O pedido passa a **Aprovado** e o histórico
+exibe os dois PDFs da Invoice com as respectivas decisões.
+
+A rejeição exige motivo e a aprovação aceita um motivo opcional. Cada versão
+vigente em análise recebe uma única decisão, com aprovador e horário
+registrados pelo backend. A decisão e o estado geral são confirmados na
+mesma transação.
 
 O limite padrão é **10 MiB** por arquivo, configurável por
 `MAX_UPLOAD_SIZE_BYTES`. O backend verifica extensão, tipo declarado,
@@ -85,9 +96,10 @@ sem senha. A verificação é estrutural. Análise antimalware, sanitização e
 verificação da legitimidade ficam fora desse escopo.
 
 A suíte prioriza autorização, transições, disputas simultâneas e falhas na
-gravação ou no commit. Esses cenários verificam o isolamento das empresas, a
+gravação ou no commit. O fluxo no navegador exercita os dois perfis do
+primeiro envio à aprovação. Esses cenários verificam o isolamento das empresas, a
 preservação do histórico e a coerência entre o banco e os PDFs. Veja os
-[comandos de teste](docs/desenvolvedores.md#testes-de-sessão-consultas-e-envios).
+[comandos de teste](docs/desenvolvedores.md#testes-de-sessão-consultas-envios-e-decisões).
 
 ## Como a API identifica usuários e isola os fornecedores?
 
@@ -110,3 +122,10 @@ do navegador, e uma cópia do JWT pode continuar válida até expirar. Na
 configuração padrão, reiniciar o backend invalida os tokens anteriores.
 Uma implantação de produção deve desativar a seleção de demonstração e
 integrar autenticação real.
+
+## Notificações e escopo do protótipo
+
+O fornecedor consulta a rejeição no portal. Uma evolução seria enviar e-mail
+via SMTP após a confirmação da transação, com uma fila persistida para
+repetir falhas de entrega e Mailpit para demonstração local. Notificações,
+edição ou reversão de decisões e autenticação real ficam fora desta fase.
