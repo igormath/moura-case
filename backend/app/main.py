@@ -6,8 +6,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError, TimeoutError
 
-from app.auth import router
+from app.auth import router as auth_router
+from app.consultas import router as consultas_router
 from app.database import engine
+from app.pdfs import router as pdfs_router
 from app.security import Tokens
 
 logger = logging.getLogger(__name__)
@@ -20,7 +22,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Case Técnico Moura", lifespan=lifespan)
-app.include_router(router)
+app.include_router(auth_router)
+app.include_router(consultas_router)
+app.include_router(pdfs_router)
 
 
 @app.exception_handler(SQLAlchemyError)

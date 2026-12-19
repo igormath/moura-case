@@ -3,7 +3,7 @@ from sqlalchemy import Select, false, select
 
 from app.auth import Atual, Banco, UsuarioAtual
 from app.models import Decisao, Documento, PedidoCompra, VersaoDocumento
-from app.security import Role
+from app.security import Role, id_valido
 
 
 def require_fornecedor(usuario: Atual) -> UsuarioAtual:
@@ -31,10 +31,20 @@ def numeros_visiveis(usuario: UsuarioAtual) -> Select[tuple[str]]:
     return pedidos_visiveis(usuario).with_only_columns(PedidoCompra.n_pedido)
 
 
+def recurso_nao_encontrado() -> HTTPException:
+    return HTTPException(404, "Recurso não encontrado.", headers={"Cache-Control": "private, no-store"})
+
+
+def id_recurso(valor: str) -> int:
+    if not id_valido(valor):
+        raise recurso_nao_encontrado()
+    return int(valor)
+
+
 def recurso_visivel[T](db: Banco, consulta: Select[tuple[T]]) -> T:
     recurso = db.scalars(consulta).one_or_none()
     if recurso is None:
-        raise HTTPException(404, "Recurso não encontrado.")
+        raise recurso_nao_encontrado()
     return recurso
 
 
