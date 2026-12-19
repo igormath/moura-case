@@ -11,9 +11,9 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROME_EXECUTABLE,
 });
 const timeout = setTimeout(() => {
-  console.error("O fluxo do navegador excedeu 90 segundos.");
+  console.error("O fluxo do navegador excedeu 150 segundos.");
   void browser.close();
-}, 90_000);
+}, 150_000);
 try {
   const context = await browser.newContext({ baseURL });
   const page = await context.newPage();
@@ -155,12 +155,141 @@ try {
   await page.waitForURL("**/?sessao=expirada");
   await page.getByText("Sessão inválida ou expirada.", { exact: false }).waitFor();
 
+  console.log("Chrome: fluxo de upload da Fase 5 conferido.");
+
+  const resultadoInvoice = "Corrigir o valor da Invoice";
+  const pedidoCiclo = "4500012594";
+  const escolherDecisao = (documento, resultado) => documento.getByLabel(/Decisão da versão/).selectOption(resultado);
+
+  async function registrar(documento, acao, status, pagina = page) {
+    const resposta = pagina.waitForResponse(res => res.request().method() === "POST" &&
+      /\/documentos\/versoes\/\d+\/decisao$/.test(res.url()));
+    await documento.getByRole("button", { name: acao, exact: true }).click();
+    const registro = await resposta;
+    assert.equal(registro.status(), status);
+  }
+
+  await selecionar("Bruno Exemplo");
+  await abrirPedido(pedidoCiclo);
+  assert.equal(await page.getByLabel(/Decisão da versão/).count(), 0);
+  await selecionar("Carla Exemplo");
+  await abrirPedido(pedidoCiclo);
+  const abaDecisao = await context.newPage();
+  await abaDecisao.goto(page.url());
+  const invoiceDesatualizada = secao(abaDecisao, "Invoice (fatura comercial)");
+  await escolherDecisao(invoiceDesatualizada, "APROVADO");
+
+  const abrindoInicial = context.waitForEvent("response", {
+    predicate: res => new URL(res.url()).pathname === urlInicial, timeout: 10_000,
+  });
+  await invoice.getByRole("link", { name: /Abrir PDF da versão 1/ }).click();
+  assert.equal((await abrindoInicial).status(), 200);
+  await escolherDecisao(invoice, "REJEITADO");
+  const motivo = invoice.getByLabel("Motivo da rejeição");
+  const confirmar = invoice.getByRole("button", { name: "Confirmar rejeição" });
+  await confirmar.click();
+  assert.equal(await motivo.evaluate(campo => campo.validity.valueMissing), true);
+  await motivo.fill("   ");
+  await confirmar.click();
+  await invoice.getByRole("alert").getByText("Informe o motivo da rejeição.").waitFor();
+  await motivo.fill(resultadoInvoice);
+
+  let liberarDecisao;
+  const atrasoDecisao = new Promise(resolve => { liberarDecisao = resolve; });
+  await page.route("**/documentos/versoes/*/decisao", async route => {
+    await atrasoDecisao;
+    await route.continue();
+  }, { times: 1 });
+  const registroRejeicao = registrar(invoice, "Confirmar rejeição", 201);
+  try {
+    const registrando = invoice.getByRole("button", { name: "Registrando…" });
+    await registrando.waitFor();
+    assert.equal(await registrando.isDisabled(), true);
+  } finally {
+    liberarDecisao();
+  }
+  await registroRejeicao;
+  await invoice.getByRole("status").getByText("Decisão registrada com sucesso.").waitFor();
+  await invoice.getByLabel(/Decisão da versão/).waitFor({ state: "detached" });
+  assert.equal(await situacao(page).textContent(), "Rejeitado");
+  await registrar(invoiceDesatualizada, "Confirmar aprovação", 409, abaDecisao);
+  await invoiceDesatualizada.getByRole("alert").getByText(/Somente a versão atual/).waitFor();
+  await invoiceDesatualizada.getByText(resultadoInvoice).waitFor();
+  await invoiceDesatualizada.getByLabel(/Decisão da versão/).waitFor({ state: "detached" });
+  await abaDecisao.close();
+
+  await selecionar("Bruno Exemplo");
+  await abrirPedido(pedidoCiclo);
+  await invoice.getByText(resultadoInvoice).waitFor();
+  assert.equal(await page.getByLabel(/Decisão da versão/).count(), 0);
+  // Usa outro PDF válido para conferir os bytes de cada versão no histórico.
+  const amostra = await page.request.get(urlSegundo);
+  assert.equal(amostra.status(), 200);
+  const corrigido = Buffer.concat([await amostra.body(), Buffer.from("\n% Invoice corrigida\n")]);
+  await selecionarPdf(invoice, "invoice-ajustada.pdf", corrigido);
+  await enviar(invoice, "Reenviar PDF", 201);
+  const linkV2 = invoice.getByRole("link", { name: /Abrir PDF da versão 2/ });
+  const urlCicloAtual = await linkV2.getAttribute("href");
+
+  await selecionar("Carla Exemplo");
+  await abrirPedido(pedidoCiclo);
+  await escolherDecisao(packing, "APROVADO");
+  await registrar(packing, "Confirmar aprovação", 201);
+  await page.getByText("1 de 2", { exact: true }).waitFor();
+  assert.equal(await situacao(page).textContent(), "Em análise");
+  await invoice.getByRole("link", { name: "Ver histórico" }).click();
+  const historicoCiclo = new URL(page.url()).pathname;
+  const antiga = secao(page, "Versão 1 · Anterior");
+  const vigente = secao(page, "Versão 2 · Atual");
+  await antiga.getByText(resultadoInvoice).waitFor();
+  assert.equal(await antiga.getByLabel(/Decisão da versão/).count(), 0);
+  const abrindoCorrigido = context.waitForEvent("response", {
+    predicate: res => new URL(res.url()).pathname === urlCicloAtual, timeout: 10_000,
+  });
+  await vigente.getByRole("link", { name: /Abrir PDF da versão 2/ }).click();
+  assert.equal((await abrindoCorrigido).status(), 200);
+  await escolherDecisao(vigente, "APROVADO");
+  await registrar(vigente, "Confirmar aprovação", 201);
+  await vigente.getByText("Aprovado", { exact: true }).waitFor();
+  await vigente.getByLabel(/Decisão da versão/).waitFor({ state: "detached" });
+
+  await selecionar("Bruno Exemplo");
+  await abrirPedido(pedidoCiclo);
+  await page.getByText("2 de 2", { exact: true }).waitFor();
+  assert.equal(await situacao(page).textContent(), "Aprovado");
+  assert.equal(await invoice.getByRole("button", { name: "Reenviar PDF" }).count(), 0);
+  await invoice.getByRole("link", { name: "Ver histórico" }).click();
+  await antiga.getByText(resultadoInvoice).waitFor();
+  await vigente.getByText("Aprovado", { exact: true }).waitFor();
+  for (const [url, conteudo] of [[urlInicial, pdf], [urlCicloAtual, corrigido]]) {
+    const resposta = await page.request.get(url);
+    assert.equal(resposta.status(), 200);
+    assert.deepEqual(await resposta.body(), conteudo);
+  }
+
+  await selecionar("Carla Exemplo");
+  await abrirPedido("4500012592");
+  const awb = secao(page, /Air Waybill/);
+  await escolherDecisao(awb, "APROVADO");
+  if (process.env.TEST_EXPIRATION === "1") {
+    const cookie = (await context.cookies()).find(c => c.name === "moura_session");
+    const restante = cookie.expires * 1000 - Date.now();
+    assert.ok(restante > 0 && restante <= 60_000, "Use JWT_EXPIRATION_MINUTES=1 no Compose isolado.");
+    await new Promise(resolve => setTimeout(resolve, restante + 200));
+  } else {
+    await context.clearCookies({ name: "moura_session" });
+  }
+  await registrar(awb, "Confirmar aprovação", 401);
+  await page.waitForURL("**/?sessao=expirada");
+  await page.getByText("Sessão inválida ou expirada.", { exact: false }).waitFor();
+
   if (process.env.MOURA_BROWSER_RESULT) {
     await writeFile(process.env.MOURA_BROWSER_RESULT, JSON.stringify({
-      pdfs: [urlInicial, urlSegundo, urlAtual, urlHistorico],
+      pdfs: [urlInicial, urlSegundo, urlAtual, urlHistorico, urlCicloAtual],
+      historico: historicoCiclo,
     }) + "\n");
   }
-  console.log("Chrome: seleção, upload inicial, envio em andamento, conflito, reenvio, histórico, PDF, estados, isolamento, leitura de aprovador e sessão inválida.");
+  console.log("Chrome: rejeição, conflito entre abas, reenvio, aprovação sem motivo, histórico, estado, progresso e sessão conferidos.");
 } finally {
   clearTimeout(timeout);
   await browser.close();

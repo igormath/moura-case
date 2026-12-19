@@ -1,125 +1,26 @@
 import os
 import unittest
-from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, date, datetime
+from functools import partial
 from io import BytesIO
-from pathlib import Path
-from tempfile import SpooledTemporaryFile, TemporaryDirectory
-from threading import Barrier
+from tempfile import SpooledTemporaryFile
 from unittest.mock import patch
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from fastapi.testclient import TestClient
 from pypdf import PdfWriter
-from sqlalchemy import delete, event, select
+from sqlalchemy import event
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.database import engine
-from app.domain import Estado, Modal, Resultado, estado_pedido
-from app.main import app
-from app.models import (
-    Aprovador, Decisao, Documento, PaisOrigem, PedidoCompra, TipoDocumento,
-    UsuarioFornecedor, VersaoDocumento,
-)
-from app.seed_pdf import gerar_pdf
+from app.domain import Estado
+from app.models import PedidoCompra, UsuarioFornecedor, VersaoDocumento
 from app.uploads import validar_pdf
 
-PDF = gerar_pdf("Envio de teste")
-HISTORICO = gerar_pdf("Versao anterior")
+from documentos_fixture import DocumentosFixture, HISTORICO, PDF
 
 
 @unittest.skipUnless(os.getenv("MOURA_TEST_ISOLATED_DB") == "1", "Exige PostgreSQL descartável.")
-class UploadTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.client = cls.enterClassContext(TestClient(app))
-        usuarios = cls.client.get("/auth/demo/users").json()
-        cls.primeiro, cls.segundo = [u for u in usuarios if u["categoria"] == "fornecedor"]
-        cls.aprovador = next(u for u in usuarios if u["categoria"] == "aprovador")
-        cls.headers = {}
-        for usuario in (cls.primeiro, cls.segundo, cls.aprovador):
-            resposta = cls.client.post("/auth/demo/login", json={
-                "categoria": usuario["categoria"], "id": usuario["id"],
-            })
-            resposta.raise_for_status()
-            cls.headers[usuario["nome"]] = {"Authorization": "Bearer " + resposta.json()["access_token"]}
-
-    def setUp(self):
-        self.raiz = Path(self.enterContext(TemporaryDirectory()))
-        self.enterContext(patch.dict(os.environ, {
-            "UPLOAD_DIR": str(self.raiz), "MAX_UPLOAD_SIZE_BYTES": "10485760",
-        }))
-        self.numero = "teste-" + uuid4().hex[:14]
-        self.addCleanup(self.limpar_pedido)
-
-    def limpar_pedido(self):
-        docs = select(Documento.id).where(Documento.n_pedido == self.numero)
-        versoes = select(VersaoDocumento.id).where(VersaoDocumento.documento_id.in_(docs))
-        with Session(engine) as db, db.begin():
-            db.execute(delete(Decisao).where(Decisao.versao_documento_id.in_(versoes)))
-            db.execute(delete(VersaoDocumento).where(VersaoDocumento.documento_id.in_(docs)))
-            db.execute(delete(Documento).where(Documento.n_pedido == self.numero))
-            db.execute(delete(PedidoCompra).where(PedidoCompra.n_pedido == self.numero))
-
-    def preparar_pedido(self, **estados):
-        with Session(engine) as db, db.begin():
-            dono = db.get(UsuarioFornecedor, int(self.primeiro["id"]))
-            pais = db.scalar(select(PaisOrigem).where(PaisOrigem.nome == "Estados Unidos"))
-            tipos = {tipo.codigo: tipo for tipo in db.scalars(select(TipoDocumento))}
-            pedido = PedidoCompra(
-                n_pedido=self.numero, fornecedor=dono.fornecedor, pais_origem=pais,
-                modal=Modal.RODOVIARIO, data=date(2026, 1, 1),
-                estado=estado_pedido(Modal.RODOVIARIO, False, estados),
-            )
-            db.add(pedido)
-            documentos = {}
-            for codigo, estado in estados.items():
-                documento = Documento(pedido=pedido, tipo=tipos[codigo])
-                documentos[codigo] = documento
-                db.add(documento)
-                if estado == Estado.PENDENTE:
-                    continue
-                caminho = Path(self.numero) / codigo.lower() / "v1.pdf"
-                (self.raiz / caminho).parent.mkdir(parents=True)
-                (self.raiz / caminho).write_bytes(HISTORICO)
-                versao = VersaoDocumento(
-                    documento=documento, autor=dono, numero_versao=1, nome_arquivo="anterior.pdf",
-                    caminho_arquivo=caminho.as_posix(), tamanho_bytes=len(HISTORICO),
-                    enviado_em=datetime(2026, 1, 1, tzinfo=UTC),
-                )
-                db.add(versao)
-                if estado in (Estado.APROVADO, Estado.REJEITADO):
-                    db.add(Decisao(
-                        versao=versao, aprovador_id=int(self.aprovador["id"]), resultado=Resultado(estado),
-                        motivo="Corrigir os dados" if estado == Estado.REJEITADO else None,
-                        decidido_em=datetime(2026, 1, 2, tzinfo=UTC),
-                    ))
-            db.flush()
-            return {codigo: str(doc.id) for codigo, doc in documentos.items()}
-
-    def enviar(self, documento, arquivo=("envio.pdf", PDF, "application/pdf"), usuario=None, **opcoes):
-        if not opcoes:
-            opcoes["files"] = {"arquivo": arquivo}
-        return self.client.post(
-            f"/documentos/{documento}/versoes",
-            headers=self.headers[(usuario or self.primeiro)["nome"]], **opcoes,
-        )
-
-    def consultar(self, rota):
-        resposta = self.client.get(rota, headers=self.headers[self.primeiro["nome"]])
-        resposta.raise_for_status()
-        return resposta
-
-    def historico(self, documento):
-        return self.consultar(f"/documentos/{documento}/versoes").json()
-
-    def estado_do_pedido(self):
-        return self.consultar(f"/pedidos/{self.numero}").json()["estado"]
-
-    def arquivos(self):
-        return sorted(f.relative_to(self.raiz).as_posix() for f in self.raiz.rglob("*") if f.is_file())
-
+class UploadTest(DocumentosFixture):
     def sucesso(self, resposta, numero, estado):
         self.assertEqual(resposta.status_code, 201, resposta.text)
         self.assertIn("no-store", resposta.headers["cache-control"])
@@ -286,27 +187,9 @@ class UploadTest(unittest.TestCase):
             self.assertEqual(self.arquivos(), [])
             self.sucesso(self.enviar(doc), 1, "PENDENTE")
 
-    def disputar(self, *docs):
-        barreira = Barrier(2, timeout=10)
-        conexoes = []
-
-        def antes_do_lock(conn, _cursor, statement, *args):
-            if "FOR UPDATE OF pedidos_compra" in statement:
-                conexoes.append(conn.connection.driver_connection.info.backend_pid)
-                barreira.wait()
-
-        event.listen(engine, "before_cursor_execute", antes_do_lock)
-        try:
-            with ThreadPoolExecutor(max_workers=2) as executor:
-                resultados = list(executor.map(self.enviar, docs))
-        finally:
-            event.remove(engine, "before_cursor_execute", antes_do_lock)
-        self.assertEqual(len(set(conexoes)), 2)
-        return resultados
-
     def test_concorrencia_no_mesmo_documento_pendente(self):
         doc = self.preparar_pedido(INVOICE=Estado.PENDENTE)["INVOICE"]
-        respostas = self.disputar(doc, doc)
+        respostas = self.disputar(partial(self.enviar, doc), partial(self.enviar, doc))
         self.assertEqual(sorted(r.status_code for r in respostas), [201, 409])
         self.assertEqual([v["numero_versao"] for v in self.historico(doc)], [1])
         self.assertEqual(len(self.arquivos()), 1)
@@ -314,7 +197,7 @@ class UploadTest(unittest.TestCase):
     def test_concorrencia_no_mesmo_documento_rejeitado(self):
         doc = self.preparar_pedido(INVOICE=Estado.REJEITADO)["INVOICE"]
         anterior = self.historico(doc)[0]
-        respostas = self.disputar(doc, doc)
+        respostas = self.disputar(partial(self.enviar, doc), partial(self.enviar, doc))
         self.assertEqual(sorted(r.status_code for r in respostas), [201, 409])
         self.assertEqual([v["numero_versao"] for v in self.historico(doc)], [2, 1])
         self.assertEqual(self.historico(doc)[1], {**anterior, "atual": False})
@@ -322,7 +205,7 @@ class UploadTest(unittest.TestCase):
 
     def test_concorrencia_em_documentos_distintos_do_mesmo_pedido(self):
         docs = self.preparar_pedido(INVOICE=Estado.PENDENTE, PACKING_LIST=Estado.REJEITADO)
-        respostas = self.disputar(docs["INVOICE"], docs["PACKING_LIST"])
+        respostas = self.disputar(partial(self.enviar, docs["INVOICE"]), partial(self.enviar, docs["PACKING_LIST"]))
         self.assertEqual([r.status_code for r in respostas], [201, 201])
         self.assertEqual(self.estado_do_pedido(), "EM_ANALISE")
         self.assertEqual(len(self.arquivos()), 3)
