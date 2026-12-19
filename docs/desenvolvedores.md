@@ -99,7 +99,9 @@ Use um projeto Compose descartável com nome exclusivo e portas livres.
 Os testes de consulta usam os dados do seed. As suítes de uploads e decisões criam
 pedidos de teste próprios e guardam os PDFs em diretórios temporários.
 Os testes de concorrência sincronizam duas requisições no ponto da trava
-e conferem seus PIDs no PostgreSQL. Os testes de falhas injetam erros na
+e conferem seus PIDs no PostgreSQL. O teste de leitura do detalhe também
+usa conexões independentes e confirma uma decisão enquanto a consulta
+está em andamento. Os testes de falhas injetam erros na
 escrita, no SQL e no retorno do commit. Os testes de decisões incluem a
 reversão da inserção quando a atualização de estado do pedido falha.
 
@@ -156,7 +158,8 @@ O teste mantém o fluxo da Fase 5. No pedido `4500012594`, Carla rejeita a
 Invoice e uma segunda aba recebe o conflito. Bruno consulta o motivo e
 reenvia o PDF. Carla aprova a Packing List e a Invoice corrigida.
 Ao final, verifica o progresso, o histórico e os bytes dos dois PDFs da
-Invoice. O teste também verifica o redirecionamento após perder a sessão.
+Invoice. O teste envia um AWB opcional e confirma que o pedido continua
+aprovado. Também verifica o redirecionamento após perder a sessão.
 Para exercitar a expiração real no navegador, execute o mesmo comando com
 `TEST_EXPIRATION=1` e com o backend do projeto descartável já iniciado com
 `JWT_EXPIRATION_MINUTES=1`.

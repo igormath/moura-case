@@ -46,7 +46,10 @@ ou encerrar a sessão. O JWT entregue pela API é armazenado pelo BFF no cookie
 `moura_session` com `HttpOnly`, `SameSite=Lax`, `Path=/` e `Expires` igual a
 `exp`. O cookie é vinculado ao host, sem atributo `Domain`. Para HTTP local,
 `Secure` fica desligado por padrão. Uma origem HTTPS sempre ativa `Secure`.
-O BFF lê o cookie no servidor e envia `Authorization: Bearer` ao FastAPI.
+`HttpOnly` impede a leitura do cookie por JavaScript da página. A pessoa que
+controla o navegador pode inspecionar o JWT nas ferramentas de desenvolvedor.
+O servidor Next.js recupera o JWT do cookie e o encaminha ao FastAPI no
+cabeçalho `Authorization: Bearer`.
 As respostas de sessão e a renderização dinâmica usam políticas sem cache.
 
 Os dois POSTs exigem que `Origin` corresponda à origem configurada em

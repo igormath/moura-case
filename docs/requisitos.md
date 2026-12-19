@@ -155,7 +155,9 @@ Stack escolhida entre as opções do case: Next.js (React e TypeScript), FastAPI
 
 ## 5. Cenários de demonstração e validação
 
-Os seguintes cenários orientam o seed e os testes prioritários. Não representam testes já implementados ou aprovados.
+Os seguintes cenários orientam o seed e a validação do fluxo. Consulte o
+[guia de desenvolvimento](desenvolvedores.md#testes-de-sessão-consultas-envios-e-decisões)
+para executar as suítes e as verificações de persistência.
 
 | Cenário | Resultado esperado |
 | --- | --- |

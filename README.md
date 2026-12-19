@@ -9,6 +9,13 @@ Selecione uma identidade fictícia e abra **Consultar pedidos**. Fornecedores
 podem enviar ou reenviar PDFs nos pedidos da própria empresa. Aprovadores
 podem consultar todos os pedidos e decidir sobre as versões em análise.
 
+## Stack
+
+- Frontend e BFF com Next.js, React e TypeScript.
+- API em Python com FastAPI.
+- PostgreSQL com SQLAlchemy, Psycopg 3 e migrations Alembic.
+- Execução local com Docker e Docker Compose.
+
 ## Execução local
 
 Com Docker e Docker Compose instalados, execute na raiz:
@@ -129,3 +136,19 @@ O fornecedor consulta a rejeição no portal. Uma evolução seria enviar e-mail
 via SMTP após a confirmação da transação, com uma fila persistida para
 repetir falhas de entrega e Mailpit para demonstração local. Notificações,
 edição ou reversão de decisões e autenticação real ficam fora desta fase.
+
+
+
+## Provocações técnicas
+
+### 1. Como você modelou os documentos, as versões e as decisões para não perder o histórico?
+
+### 2. Onde e como você guardou os PDFs? O que mudaria para um ambiente de produção?
+
+### 3. Como o back-end sabe quem é o usuário e impede que um fornecedor veja os pedidos de outro?
+
+### 4. Como garantir que o arquivo enviado é mesmo um PDF, e qual tamanho máximo você aceitaria?
+
+### 5. Que testes você escreveria primeiro e por quê?
+
+### 6. Como você avisaria o fornecedor de uma rejeição (e-mail, Teams, outro)? Que ferramenta usaria?
