@@ -77,78 +77,40 @@ O detalhamento dos contratos e do fluxo de PDFs está na
 [arquitetura](docs/arquitetura.md). Os comandos de teste estão no
 [guia de desenvolvimento](docs/desenvolvedores.md).
 
-## Envio, análise e reenvio
-
-No detalhe do pedido, use **Enviar PDF** em um documento pendente ou
-**Reenviar PDF** em um rejeitado. Com Bruno Exemplo, o pedido **4500012594**
-tem documentos pendentes e o **4500012590** tem uma Invoice rejeitada.
-A versão enviada fica **Em análise**. O histórico continua mostrando os
-PDFs anteriores e as respectivas decisões, com o motivo da rejeição.
-Para completar o ciclo no pedido **4500012594**, envie a Invoice e a Packing
-List como Bruno Exemplo. Troque para Carla Exemplo e abra o PDF da Invoice.
-No pedido ou no histórico, selecione **Rejeitar**, informe o motivo e confirme.
-Volte para Bruno, consulte o motivo e reenvie a Invoice. Como Carla, aprove
-a nova versão e a Packing List. O pedido passa a **Aprovado** e o histórico
-exibe os dois PDFs da Invoice com as respectivas decisões.
-
-A rejeição exige motivo e a aprovação aceita um motivo opcional. Cada versão
-vigente em análise recebe uma única decisão, com aprovador e horário
-registrados pelo backend. A decisão e o estado geral são confirmados na
-mesma transação.
-
-O limite padrão é **10 MiB** por arquivo, configurável por
-`MAX_UPLOAD_SIZE_BYTES`. O backend verifica extensão, tipo declarado,
-assinatura e estrutura com pypdf, incluindo a leitura de ao menos uma página
-sem senha. A verificação é estrutural. Análise antimalware, sanitização e
-verificação da legitimidade ficam fora desse escopo.
-
-A suíte prioriza autorização, transições, disputas simultâneas e falhas na
-gravação ou no commit. O fluxo no navegador exercita os dois perfis do
-primeiro envio à aprovação. Esses cenários verificam o isolamento das empresas, a
-preservação do histórico e a coerência entre o banco e os PDFs. Veja os
-[comandos de teste](docs/desenvolvedores.md#testes-de-sessão-consultas-envios-e-decisões).
-
-## Como a API identifica usuários e isola os fornecedores?
-
-A página inicial permite escolher um usuário fictício do seed. O FastAPI
-consulta a tabela da categoria selecionada e emite um JWT assinado com um
-identificador composto, como `fornecedor:1`. O Next.js guarda o JWT em um
-cookie HttpOnly e envia o Bearer pelo servidor. Em cada requisição protegida,
-o FastAPI valida o token e consulta novamente a identidade e seu vínculo com
-a empresa. A role e a empresa vêm do backend.
-
-As consultas de fornecedores restringem os pedidos no SQL pelo vínculo
-atual. Consultas por identificador incluem a mesma restrição, inclusive
-para documentos, versões e decisões do pedido. Pedidos de outra empresa
-recebem o mesmo 404 de um pedido inexistente. Aprovadores podem consultar
-todos os pedidos. A API aplica essa regra nas consultas de pedidos, documentos
-e versões, inclusive na entrega dos arquivos.
-
-A seleção de demonstração não comprova a identidade real. Sair apaga o cookie
-do navegador, e uma cópia do JWT pode continuar válida até expirar. Na
-configuração padrão, reiniciar o backend invalida os tokens anteriores.
-Uma implantação de produção deve desativar a seleção de demonstração e
-integrar autenticação real.
-
-## Notificações e escopo do protótipo
-
-O fornecedor consulta a rejeição no portal. Uma evolução seria enviar e-mail
-via SMTP após a confirmação da transação, com uma fila persistida para
-repetir falhas de entrega e Mailpit para demonstração local. Notificações,
-edição ou reversão de decisões e autenticação real ficam fora desta fase.
-
-
-
-## Provocações técnicas
+## Resposta às provocações técnicas
 
 ### 1. Como você modelou os documentos, as versões e as decisões para não perder o histórico?
 
+Criei uma tabela chamada documentos, esta tabela está relacionada com pedido_compra. Também criei uma tabela chamada de versoes_documentos, que armazena, entre outras informações, se essa é a primeira versão do documento enviada, a segunda, a terceira (em caso de rejeições anteriores), etc, além do usuário responsável pelo envio e a data e hora em que o documento foi enviado.
+
+A cada versão do documento pode estar associada a uma decisão, cujo resultado pode ser aprovado ou rejeitado, e um motivo (opcional caso tenha sido aprovado e obrigatório caso tenha sido rejeitado). Cada decisão guarda o usuário aprovador e um timestamp para ordenação do mais recente ao mais antigo. Este timestamp ajuda a determinar o estado do documento, a partir da sua versão mais recente e da respectiva decisão, quando existente.
+
+Após o primeiro envio, uma nova versão do documento só pode ser enviada caso o documento seja rejeitado. As versões existentes, os PDFs e as decisões anteriores não podem ser excluídas (não há sequer rota no back-end para isso), apenas atualizadas por uma versão posterior.
+
 ### 2. Onde e como você guardou os PDFs? O que mudaria para um ambiente de produção?
+
+Os PDFs foram guardados em um volume no Docker, montado em um diretório do contêiner do back-end. No Postgresql são armazenados os metadados dos arquivos, incluindo seus caminhos relativos, nomes originais e tamanhos.
+
+Em um ambiente de produção, a depender da quantidade de fornecedores e integrantes da equipe de compras que avaliam os pedidos de compra, poderia ser interessante utilizar um serviço de armazenanamento como o do Amazon S3. Isso facilitaria a escalabilidade horizontal da aplicação, permitindo que diferentes instâncias do back-end acessem os mesmos arquivos.
 
 ### 3. Como o back-end sabe quem é o usuário e impede que um fornecedor veja os pedidos de outro?
 
+Quando o usuário é selecionado no front-end, o back-end gera um token JWT assinado, com informações como o id do usuário e sua role (fornecedor ou aprovador). A cada requisição a uma rota protegida, o back-end valida o token e consulta o banco de dados para verificar a identidade do usuário e seu vínculo atual com o fornecedor.
+
+Além disso, caso o usuário seja fornecedor, as consultas SQL são restringidas aos pedidos do seu fornecedor. Assim, mesmo que o usuário manipule os ids na URL ou faça chamadas diretamente à API, somente terá acesso aos recursos autorizados.
+
 ### 4. Como garantir que o arquivo enviado é mesmo um PDF, e qual tamanho máximo você aceitaria?
+
+A validação do arquivo é realizada pelo back-endm verificando a extensão, o MIME type declarado e a assinatura do arquivo. Além disso estou utilizando também a biblioteca pypdf para realizar yuma validação estrutural do PDF.
+
+O tamanho máximo aceitável é de 10mb, configurável via variável de ambiente (MAX_UPLOAD_SIZE_BYTES), julgo ser um tamanho mais do que suficiente para um arquivo PDF.
 
 ### 5. Que testes você escreveria primeiro e por quê?
 
+Comecei pelos testes de autorização. Limitações impostas pela autorização não são uma característica pontual da aplicação, mas sim estão presentes em quase todas as rotas da aplicação. A consequência disso é que, na medida em que as etapas do desenvolvimento vão avançando, os testes de regressão garantem que as regras de autorização, mesmo as mais iniciais implementadas no código ainda estejam funcionando.
+
 ### 6. Como você avisaria o fornecedor de uma rejeição (e-mail, Teams, outro)? Que ferramenta usaria?
+
+Essa funcionalidade não foi implementada, mas priorizaria o e-mail, por ser um canal de comunicação consolidado entre empresas e permitir o registro das comunicações entre a Moura e seus fornecedores. 
+
+Para isso, utilizaria o Resend, por já possuir experiência com sua API em outras aplicações. O envio da notificação ocorreria após a confirmação da transação que registra a rejeição no banco de dados.
